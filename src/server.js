@@ -1,9 +1,13 @@
 const express = require('express');
+const cookieParser = require('cookie-parser');
 const path = require('path');
 const db = require('./db');
 const tenants = require('./tenants');
+const auth = require('./auth');
 const adminRoutes = require('./routes/admin');
 const apiRoutes = require('./routes/api');
+const authRoutes = require('./routes/auth');
+const signupRoutes = require('./routes/signup');
 
 const app = express();
 
@@ -14,21 +18,22 @@ app.set('views', path.join(__dirname, '..', 'views'));
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
 app.use('/public', express.static(path.join(__dirname, '..', 'public'), {
   setHeaders: (res, filePath) => {
-    // Allow the service worker to claim the root scope so it can intercept
-    // tenant-scoped URLs like /t/<slug>/api/beers, not just /public/*.
     if (filePath.endsWith('/sw.js') || filePath.endsWith('\\sw.js')) {
       res.setHeader('Service-Worker-Allowed', '/');
     }
   },
 }));
 
+// ---------- Token-redeeming routes (no tenant required from URL) ----------
+// The signup/reset handlers look up the tenant via the one-time token in the
+// URL, so they MUST run before attachTenant (which would otherwise 503 when
+// multiple tenants exist and no default is configured).
+app.use('/', signupRoutes);
+
 // ---------- Tenant resolution ----------
-// URLs beginning with /t/<slug>/ name the tenant explicitly. Everything else
-// (the legacy single-tenant paths: /, /admin, /api, /pour) resolves to a
-// default tenant — DEFAULT_TENANT_SLUG if set, otherwise the only tenant row
-// when the table has exactly one. Keeps the Pi kiosk working after PR 1.
 const EXPLICIT_DEFAULT_SLUG = process.env.DEFAULT_TENANT_SLUG || '';
 let resolvedDefaultSlug = EXPLICIT_DEFAULT_SLUG || null;
 let resolvedDefaultCheckedAt = 0;
@@ -75,7 +80,7 @@ async function attachTenant(req, res, next) {
 
 app.use(attachTenant);
 
-// Make settings available to all templates
+// Make settings + session available to all templates
 app.use(async (req, res, next) => {
   try {
     res.locals.settings = await db.getSettings(req.tenantSlug);
@@ -85,6 +90,7 @@ app.use(async (req, res, next) => {
     next(err);
   }
 });
+app.use(auth.attachSession);
 
 // ---------- Handlers ----------
 async function renderDisplay(req, res, next) {
@@ -101,16 +107,18 @@ async function renderPour(req, res, next) {
   } catch (err) { next(err); }
 }
 
-// ---------- Routes: tenant-scoped (preferred, for multi-tenant) ----------
+// ---------- Routes: tenant-scoped ----------
 app.get('/t/:slug', renderDisplay);
 app.get('/t/:slug/pour', renderPour);
-app.use('/t/:slug/admin', adminRoutes);
+app.use('/t/:slug/admin', authRoutes);                          // login, logout, forgot
+app.use('/t/:slug/admin', auth.requireAuth, adminRoutes);       // everything else
 app.use('/t/:slug/api', apiRoutes);
 
 // ---------- Routes: legacy single-tenant (keeps the Pi kiosk working) ----------
 app.get('/', renderDisplay);
 app.get('/pour', renderPour);
-app.use('/admin', adminRoutes);
+app.use('/admin', authRoutes);
+app.use('/admin', auth.requireAuth, adminRoutes);
 app.use('/api', apiRoutes);
 
 // Export app for Lambda handler
