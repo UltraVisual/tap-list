@@ -9,7 +9,6 @@ import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as route53 from 'aws-cdk-lib/aws-route53';
 import * as targets from 'aws-cdk-lib/aws-route53-targets';
 import * as acm from 'aws-cdk-lib/aws-certificatemanager';
-import * as ses from 'aws-cdk-lib/aws-ses';
 import { Construct } from 'constructs';
 import * as path from 'path';
 
@@ -150,14 +149,9 @@ export class TaplistStack extends cdk.Stack {
       certificate = acm.Certificate.fromCertificateArn(this, 'Cert', certificateArn!);
       domainNames.push(domainName!, `www.${domainName}`);
 
-      // SES domain identity: CDK auto-publishes the DKIM CNAME records into
-      // Route 53 so the identity verifies without manual steps. By default SES
-      // starts in sandbox mode — you can still send to any address that's
-      // been individually verified in the SES console, and raise the limit
-      // via a Support case when you're ready for real traffic.
-      new ses.EmailIdentity(this, 'SesDomainIdentity', {
-        identity: ses.Identity.publicHostedZone(hostedZone),
-      });
+      // SES domain identity is managed outside CDK — created manually in the
+      // SES console, with DKIM CNAMEs already present in the hosted zone.
+      // Adding it here would conflict with the existing identity on deploy.
     }
 
     // ---------- CloudFront distribution ----------
