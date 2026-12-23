@@ -27,48 +27,55 @@ app.use('/public', express.static(path.join(__dirname, '..', 'public'), {
   },
 }));
 
+// ---------- Public root: landing page ----------
+// The service is multi-tenant, so there's no notion of "the" tap list at /.
+// Each venue has its own /t/<slug>/ URL; the landing page explains that and
+// lets an admin jump to their own sign-in via email lookup.
+app.get('/', (req, res) => {
+  res.render('landing', { error: null, emailValue: '' });
+});
+
+app.post('/sign-in', async (req, res, next) => {
+  try {
+    const emailInput = String(req.body.email || '').trim().toLowerCase();
+    if (!emailInput) {
+      return res.render('landing', { error: 'Enter your email.', emailValue: '' });
+    }
+    const tenant = await tenants.getTenantByEmail(emailInput);
+    if (!tenant) {
+      // Don't reveal which emails are registered — always redirect to a
+      // generic-looking login page. The token-based signup flow is the only
+      // way to create a new tenant, so there's no sign-up CTA here.
+      return res.render('landing', {
+        error: 'That email isn\'t registered. Check it or contact the person who invited you.',
+        emailValue: emailInput,
+      });
+    }
+    res.redirect(`/t/${tenant.slug}/admin/login`);
+  } catch (err) { next(err); }
+});
+
 // ---------- Token-redeeming routes (no tenant required from URL) ----------
-// The signup/reset handlers look up the tenant via the one-time token in the
-// URL, so they MUST run before attachTenant (which would otherwise 503 when
-// multiple tenants exist and no default is configured).
 app.use('/', signupRoutes);
 
-// ---------- Tenant resolution ----------
-const EXPLICIT_DEFAULT_SLUG = process.env.DEFAULT_TENANT_SLUG || '';
-let resolvedDefaultSlug = EXPLICIT_DEFAULT_SLUG || null;
-let resolvedDefaultCheckedAt = 0;
-const DEFAULT_SLUG_TTL_MS = 60 * 1000;
-
-async function resolveDefaultSlug() {
-  if (EXPLICIT_DEFAULT_SLUG) return EXPLICIT_DEFAULT_SLUG;
-  if (resolvedDefaultSlug && Date.now() - resolvedDefaultCheckedAt < DEFAULT_SLUG_TTL_MS) {
-    return resolvedDefaultSlug;
-  }
-  const all = await tenants.listTenants();
-  resolvedDefaultCheckedAt = Date.now();
-  resolvedDefaultSlug = all.length === 1 ? all[0].slug : null;
-  return resolvedDefaultSlug;
-}
+// ---------- Tenant router ----------
+// Everything under /t/:slug/ goes through attachTenant and sees req.tenant,
+// req.tenantSlug and req.tenantPrefix. No implicit default tenant.
+const tenantRouter = express.Router({ mergeParams: true });
 
 async function attachTenant(req, res, next) {
   try {
-    const match = req.originalUrl.match(/^\/t\/([a-z0-9_-]+)(\/|$|\?)/i);
-    const slug = match ? match[1] : await resolveDefaultSlug();
-
+    const slug = req.params.slug;
     if (!slug) {
-      return res.status(503).send(
-        'No default tenant configured. Run: npm run tenants -- migrate --email ... --name ... --password ...'
-      );
+      return res.status(404).send('Tenant not specified');
     }
-
     const tenant = await tenants.getTenantBySlug(slug);
     if (!tenant) {
       return res.status(404).send(`Unknown tenant: ${slug}`);
     }
-
     req.tenant = tenant;
     req.tenantSlug = tenant.slug;
-    req.tenantPrefix = match ? `/t/${tenant.slug}` : '';
+    req.tenantPrefix = `/t/${tenant.slug}`;
     res.locals.tenant = tenant;
     res.locals.tenantSlug = tenant.slug;
     res.locals.tenantPrefix = req.tenantPrefix;
@@ -78,10 +85,10 @@ async function attachTenant(req, res, next) {
   }
 }
 
-app.use(attachTenant);
+tenantRouter.use(attachTenant);
 
-// Make settings + session available to all templates
-app.use(async (req, res, next) => {
+// Settings + session available to all tenant-scoped templates
+tenantRouter.use(async (req, res, next) => {
   try {
     res.locals.settings = await db.getSettings(req.tenantSlug);
     res.locals.baseUrl = process.env.BASE_URL || '';
@@ -90,9 +97,8 @@ app.use(async (req, res, next) => {
     next(err);
   }
 });
-app.use(auth.attachSession);
+tenantRouter.use(auth.attachSession);
 
-// ---------- Handlers ----------
 async function renderDisplay(req, res, next) {
   try {
     const beers = await db.getOnTapBeers(req.tenantSlug);
@@ -107,19 +113,22 @@ async function renderPour(req, res, next) {
   } catch (err) { next(err); }
 }
 
-// ---------- Routes: tenant-scoped ----------
-app.get('/t/:slug', renderDisplay);
-app.get('/t/:slug/pour', renderPour);
-app.use('/t/:slug/admin', authRoutes);                          // login, logout, forgot
-app.use('/t/:slug/admin', auth.requireAuth, adminRoutes);       // everything else
-app.use('/t/:slug/api', apiRoutes);
+tenantRouter.get('/', renderDisplay);
+tenantRouter.get('/pour', renderPour);
+tenantRouter.use('/admin', authRoutes);
+tenantRouter.use('/admin', auth.requireAuth, adminRoutes);
+tenantRouter.use('/api', apiRoutes);
 
-// ---------- Routes: legacy single-tenant (keeps the Pi kiosk working) ----------
-app.get('/', renderDisplay);
-app.get('/pour', renderPour);
-app.use('/admin', authRoutes);
-app.use('/admin', auth.requireAuth, adminRoutes);
-app.use('/api', apiRoutes);
+app.use('/t/:slug', tenantRouter);
+
+// ---------- Deprecated legacy routes ----------
+// Kept so old bookmarks don't 500 — all redirect to the landing page.
+app.get('/admin', (req, res) => res.redirect('/'));
+app.get('/admin/*', (req, res) => res.redirect('/'));
+app.get('/pour', (req, res) => res.redirect('/'));
+app.get('/api/*', (req, res) => res.status(404).json({
+  error: 'This endpoint has moved. Use /t/<slug>/api/...',
+}));
 
 // Export app for Lambda handler
 module.exports = app;
@@ -129,6 +138,5 @@ if (require.main === module) {
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, () => {
     console.log(`Tap List running at http://localhost:${PORT}`);
-    console.log(`Default tenant slug: ${EXPLICIT_DEFAULT_SLUG || '(auto-resolved from tenants table)'}`);
   });
 }

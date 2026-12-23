@@ -6,6 +6,10 @@ import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
+import * as route53 from 'aws-cdk-lib/aws-route53';
+import * as targets from 'aws-cdk-lib/aws-route53-targets';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
+import * as ses from 'aws-cdk-lib/aws-ses';
 import { Construct } from 'constructs';
 import * as path from 'path';
 
@@ -14,6 +18,15 @@ export class TaplistStack extends cdk.Stack {
     super(scope, id, props);
 
     const appRoot = path.join(__dirname, '..', '..');
+
+    // ---------- Context (populated from cdk.json / env) ----------
+    const domainName        = this.node.tryGetContext('domainName')        as string | undefined;
+    const hostedZoneId      = this.node.tryGetContext('hostedZoneId')      as string | undefined;
+    const certificateArn    = this.node.tryGetContext('certificateArn')    as string | undefined;
+    const sesFromAddress    = (this.node.tryGetContext('sesFromAddress')    as string | undefined) || process.env.SES_FROM_ADDRESS || '';
+    const appBaseUrl        = (this.node.tryGetContext('appBaseUrl')        as string | undefined) || process.env.APP_BASE_URL || '';
+
+    const hasCustomDomain = Boolean(domainName && hostedZoneId && certificateArn);
 
     // ---------- DynamoDB tables ----------
     const beersTable = new dynamodb.Table(this, 'BeersTable', {
@@ -46,10 +59,6 @@ export class TaplistStack extends cdk.Stack {
     });
 
     // ---------- JWT signing secret ----------
-    // Auto-generated 64-char random string. Stored in Secrets Manager and
-    // fetched by the Lambda at cold start. Rotating by deleting the secret
-    // and letting CDK regenerate is fine — it just invalidates all sessions
-    // (users log in again).
     const jwtSecret = new secretsmanager.Secret(this, 'JwtSecret', {
       description: 'Signing secret for tenant JWT session cookies',
       generateSecretString: {
@@ -101,13 +110,9 @@ export class TaplistStack extends cdk.Stack {
         LOGS_TABLE: logsTable.tableName,
         TENANTS_TABLE: tenantsTable.tableName,
         UPLOADS_BUCKET: uploadsBucket.bucketName,
-        DEFAULT_TENANT_SLUG: process.env.DEFAULT_TENANT_SLUG || '',
         JWT_SECRET_ARN: jwtSecret.secretArn,
-        // Set these in the pipeline's CodeBuild env when email delivery is
-        // ready. Until then, the app prints signup/reset links to CloudWatch
-        // instead of sending them — see src/email.js.
-        SES_FROM_ADDRESS: process.env.SES_FROM_ADDRESS || '',
-        APP_BASE_URL: process.env.APP_BASE_URL || '',
+        SES_FROM_ADDRESS: sesFromAddress,
+        APP_BASE_URL: appBaseUrl,
         NODE_ENV: 'production',
       },
     });
@@ -132,10 +137,31 @@ export class TaplistStack extends cdk.Stack {
       invokeMode: lambda.InvokeMode.BUFFERED,
     });
 
+    // ---------- Custom domain, cert, SES identity ----------
+    let hostedZone: route53.IHostedZone | undefined;
+    let certificate: acm.ICertificate | undefined;
+    const domainNames: string[] = [];
+
+    if (hasCustomDomain) {
+      hostedZone = route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', {
+        hostedZoneId: hostedZoneId!,
+        zoneName: domainName!,
+      });
+      certificate = acm.Certificate.fromCertificateArn(this, 'Cert', certificateArn!);
+      domainNames.push(domainName!, `www.${domainName}`);
+
+      // SES domain identity: CDK auto-publishes the DKIM CNAME records into
+      // Route 53 so the identity verifies without manual steps. By default SES
+      // starts in sandbox mode — you can still send to any address that's
+      // been individually verified in the SES console, and raise the limit
+      // via a Support case when you're ready for real traffic.
+      new ses.EmailIdentity(this, 'SesDomainIdentity', {
+        identity: ses.Identity.publicHostedZone(hostedZone),
+      });
+    }
+
     // ---------- CloudFront distribution ----------
     const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(uploadsBucket);
-
-    // Parse the function URL domain (strip https:// and trailing /)
     const fnUrlDomain = cdk.Fn.select(2, cdk.Fn.split('/', fnUrl.url));
     const lambdaOrigin = new origins.HttpOrigin(fnUrlDomain);
 
@@ -166,7 +192,34 @@ export class TaplistStack extends cdk.Stack {
           }),
         },
       },
+      ...(hasCustomDomain ? { domainNames, certificate } : {}),
     });
+
+    // ---------- Route 53 alias records ----------
+    if (hasCustomDomain && hostedZone) {
+      const target = route53.RecordTarget.fromAlias(new targets.CloudFrontTarget(distribution));
+
+      new route53.ARecord(this, 'ApexARecord', {
+        zone: hostedZone,
+        recordName: domainName!,
+        target,
+      });
+      new route53.AaaaRecord(this, 'ApexAaaaRecord', {
+        zone: hostedZone,
+        recordName: domainName!,
+        target,
+      });
+      new route53.ARecord(this, 'WwwARecord', {
+        zone: hostedZone,
+        recordName: `www.${domainName}`,
+        target,
+      });
+      new route53.AaaaRecord(this, 'WwwAaaaRecord', {
+        zone: hostedZone,
+        recordName: `www.${domainName}`,
+        target,
+      });
+    }
 
     // ---------- Outputs ----------
     new cdk.CfnOutput(this, 'FunctionUrl', {
@@ -176,8 +229,15 @@ export class TaplistStack extends cdk.Stack {
 
     new cdk.CfnOutput(this, 'CloudFrontUrl', {
       value: `https://${distribution.distributionDomainName}`,
-      description: 'CloudFront URL (use this to access the app)',
+      description: 'CloudFront URL',
     });
+
+    if (hasCustomDomain) {
+      new cdk.CfnOutput(this, 'CustomDomainUrl', {
+        value: `https://${domainName}`,
+        description: 'Primary custom domain',
+      });
+    }
 
     new cdk.CfnOutput(this, 'UploadsBucketName', {
       value: uploadsBucket.bucketName,

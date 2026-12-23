@@ -3,7 +3,13 @@
   "context": {
     "connectionArn": "",
     "repoOwner": "UltraVisual",
-    "repoName": "tap-list"
+    "repoName": "tap-list",
+    "domainName": "drunken-taps.com",
+    "hostedZoneId": "Z06191393TGGBM1NHZDLZ",
+    "certificateArn": "arn:aws:acm:us-east-1:613520651234:certificate/68d5dffa-818f-42cb-9de3-ece4dadd8c46",
+    "sesFromAddress": "shane@drunken-taps.com",
+    "appBaseUrl": "https://drunken-taps.com"
   },
   "requireApproval": "never"
 }
+
