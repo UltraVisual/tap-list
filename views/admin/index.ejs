@@ -16,6 +16,9 @@
       <a href="<%= tenantPrefix %>/pour">Pour Tracker</a>
       <a href="<%= tenantPrefix %>/admin/settings">Settings</a>
       <a href="<%= tenantPrefix %>/admin/logs">Logs</a>
+      <% if (tenant && tenant.is_super_admin) { %>
+        <a href="/super-admin" class="super-admin-link">All Tenants</a>
+      <% } %>
       <% if (session) { %>
         <form method="POST" action="<%= tenantPrefix %>/admin/logout" style="display:inline">
           <button type="submit" class="btn btn-outline btn-sm" title="Signed in as <%= session.email %>">Log out</button>

@@ -207,6 +207,35 @@ async function deleteTenant(slug) {
   }));
 }
 
+// Grant or revoke super-admin privilege. Super admins can see the
+// cross-tenant /super-admin dashboard and manage other tenants.
+async function setSuperAdmin(slug, isSuperAdmin) {
+  await doc.send(new UpdateCommand({
+    TableName: TENANTS_TABLE,
+    Key: { slug },
+    UpdateExpression: isSuperAdmin
+      ? 'SET is_super_admin = :t'
+      : 'REMOVE is_super_admin',
+    ExpressionAttributeValues: isSuperAdmin ? { ':t': true } : undefined,
+    ConditionExpression: 'attribute_exists(slug)',
+  }));
+}
+
+// Re-issue a signup token (invite link) for a tenant that hasn't finished
+// setup yet, or one whose original link expired.
+async function reissueSignupToken(slug) {
+  const token = generateToken();
+  const expiresAt = Math.floor(Date.now() / 1000) + SIGNUP_TOKEN_TTL_SEC;
+  await doc.send(new UpdateCommand({
+    TableName: TENANTS_TABLE,
+    Key: { slug },
+    UpdateExpression: 'SET signup_token = :t, signup_token_expires_at = :e',
+    ExpressionAttributeValues: { ':t': token, ':e': expiresAt },
+    ConditionExpression: 'attribute_exists(slug)',
+  }));
+  return token;
+}
+
 module.exports = {
   generateSlug,
   generateToken,
@@ -218,6 +247,8 @@ module.exports = {
   createTenant,
   setTenantPassword,
   issueResetToken,
+  reissueSignupToken,
   verifyCredentials,
   deleteTenant,
+  setSuperAdmin,
 };

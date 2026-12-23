@@ -77,6 +77,27 @@ function requireAuth(req, res, next) {
   }).catch(next);
 }
 
+// Middleware: gates a route to any authenticated super admin, regardless of
+// which tenant they sit under. Used for the cross-tenant /super-admin area.
+function requireSuperAdmin(req, res, next) {
+  readSession(req).then(async session => {
+    if (!session) {
+      const next = encodeURIComponent(req.originalUrl);
+      return res.redirect(`/?next=${next}`);
+    }
+    const tenants = require('./tenants');
+    const tenant = await tenants.getTenantBySlug(session.slug);
+    if (!tenant || !tenant.is_super_admin) {
+      return res.status(403).send('Not authorised.');
+    }
+    req.session = session;
+    req.superAdminTenant = tenant;
+    res.locals.session = session;
+    res.locals.superAdminTenant = tenant;
+    next();
+  }).catch(next);
+}
+
 // Lightweight: loads session (if any) onto req/res.locals but never redirects.
 // Lets templates vary rendering based on whether the viewer is logged in.
 function attachSession(req, res, next) {
@@ -94,5 +115,6 @@ module.exports = {
   clearSession,
   readSession,
   requireAuth,
+  requireSuperAdmin,
   attachSession,
 };

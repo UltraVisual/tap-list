@@ -8,6 +8,7 @@ const adminRoutes = require('./routes/admin');
 const apiRoutes = require('./routes/api');
 const authRoutes = require('./routes/auth');
 const signupRoutes = require('./routes/signup');
+const superAdminRoutes = require('./routes/super-admin');
 
 const app = express();
 
@@ -120,6 +121,9 @@ tenantRouter.use('/admin', auth.requireAuth, adminRoutes);
 tenantRouter.use('/api', apiRoutes);
 
 app.use('/t/:slug', tenantRouter);
+
+// ---------- Cross-tenant super admin ----------
+app.use('/super-admin', auth.requireSuperAdmin, superAdminRoutes);
 
 // ---------- Deprecated legacy routes ----------
 // Kept so old bookmarks don't 500 — all redirect to the landing page.

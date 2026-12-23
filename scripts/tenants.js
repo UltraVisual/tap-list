@@ -211,6 +211,27 @@ async function cmdDelete(flags) {
   console.log(`Tenant ${slug} removed.`);
 }
 
+async function cmdPromote(flags) {
+  const slug = flags._[0];
+  if (!slug) {
+    console.error('Usage: tenants promote <slug>');
+    console.error('  Grants super-admin access — can see the /super-admin dashboard.');
+    process.exit(1);
+  }
+  await tenants.setSuperAdmin(slug, true);
+  console.log(`Tenant ${slug} is now a super admin.`);
+}
+
+async function cmdDemote(flags) {
+  const slug = flags._[0];
+  if (!slug) {
+    console.error('Usage: tenants demote <slug>');
+    process.exit(1);
+  }
+  await tenants.setSuperAdmin(slug, false);
+  console.log(`Tenant ${slug} is no longer a super admin.`);
+}
+
 async function cmdSetPassword(flags) {
   const slug = flags._[0];
   const password = flags._[1];
@@ -313,9 +334,11 @@ async function main() {
     case 'show':         return cmdShow(flags);
     case 'delete':       return cmdDelete(flags);
     case 'set-password': return cmdSetPassword(flags);
+    case 'promote':      return cmdPromote(flags);
+    case 'demote':       return cmdDemote(flags);
     case 'migrate':      return cmdMigrate(flags);
     default:
-      console.error('Subcommands: add | invite | list | show | delete | set-password | migrate');
+      console.error('Subcommands: add | invite | list | show | delete | set-password | promote | demote | migrate');
       process.exit(1);
   }
 }
