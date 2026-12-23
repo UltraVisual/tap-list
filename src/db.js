@@ -1,3 +1,9 @@
+// Multi-tenant DynamoDB access.
+// Every function takes `tenantSlug` as its first argument. Item keys are
+// composed as `{tenantSlug}#{localId}` so that scans can cheaply filter by
+// tenant with begins_with() and so that no key collision is possible across
+// tenants. Local IDs (e.g. `beer-1759…-xyz`) are the only part exposed in URLs.
+
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const {
   DynamoDBDocumentClient,
@@ -17,15 +23,35 @@ const BEERS_TABLE = process.env.BEERS_TABLE || 'TaplistBeers';
 const SETTINGS_TABLE = process.env.SETTINGS_TABLE || 'TaplistSettings';
 const LOGS_TABLE = process.env.LOGS_TABLE || 'TaplistLogs';
 
+function requireTenant(tenantSlug) {
+  if (!tenantSlug) throw new Error('tenantSlug is required');
+  return tenantSlug;
+}
+
+function composeId(tenantSlug, localId) {
+  return `${requireTenant(tenantSlug)}#${localId}`;
+}
+
+function stripTenantPrefix(composed, tenantSlug) {
+  const prefix = `${tenantSlug}#`;
+  return composed && composed.startsWith(prefix) ? composed.slice(prefix.length) : composed;
+}
+
 // ---------- Settings ----------
 
-async function getSettings() {
-  const result = await docClient.send(
-    new ScanCommand({ TableName: SETTINGS_TABLE })
-  );
+async function getSettings(tenantSlug) {
+  requireTenant(tenantSlug);
+  const prefix = `${tenantSlug}#`;
+  const result = await docClient.send(new ScanCommand({
+    TableName: SETTINGS_TABLE,
+    FilterExpression: 'begins_with(#k, :prefix)',
+    ExpressionAttributeNames: { '#k': 'key' },
+    ExpressionAttributeValues: { ':prefix': prefix },
+  }));
   const settings = {};
   for (const item of result.Items || []) {
-    settings[item.key] = item.value;
+    const localKey = stripTenantPrefix(item.key, tenantSlug);
+    settings[localKey] = item.value;
   }
   if (!settings.taproom_name) settings.taproom_name = 'My Tap Room';
   if (!settings.logo_path) settings.logo_path = '';
@@ -33,67 +59,73 @@ async function getSettings() {
   return settings;
 }
 
-async function putSetting(key, value) {
-  await docClient.send(
-    new PutCommand({
-      TableName: SETTINGS_TABLE,
-      Item: { key, value },
-    })
-  );
+async function putSetting(tenantSlug, key, value) {
+  await docClient.send(new PutCommand({
+    TableName: SETTINGS_TABLE,
+    Item: { key: composeId(tenantSlug, key), value },
+  }));
 }
 
 // ---------- Beers ----------
 
-async function getAllActiveBeers() {
-  const result = await docClient.send(
-    new ScanCommand({
-      TableName: BEERS_TABLE,
-      FilterExpression: 'is_active = :active',
-      ExpressionAttributeValues: { ':active': 1 },
-    })
-  );
-  return (result.Items || []).sort((a, b) => a.tap_number - b.tap_number);
+// Project beers back to callers with local-only ids (without the tenant prefix).
+function unwrapBeer(item, tenantSlug) {
+  if (!item) return item;
+  return { ...item, id: stripTenantPrefix(item.id, tenantSlug) };
 }
 
-async function getOnTapBeers() {
-  const result = await docClient.send(
-    new ScanCommand({
-      TableName: BEERS_TABLE,
-      FilterExpression: 'is_active = :active AND is_draft = :draft',
-      ExpressionAttributeValues: { ':active': 1, ':draft': 0 },
-    })
-  );
-  return (result.Items || []).sort((a, b) => a.tap_number - b.tap_number);
+async function scanBeers(tenantSlug, extraFilter, extraValues) {
+  const prefix = `${tenantSlug}#`;
+  const filter = `begins_with(id, :prefix)${extraFilter ? ' AND ' + extraFilter : ''}`;
+  const values = { ':prefix': prefix, ...(extraValues || {}) };
+  const result = await docClient.send(new ScanCommand({
+    TableName: BEERS_TABLE,
+    FilterExpression: filter,
+    ExpressionAttributeValues: values,
+  }));
+  return (result.Items || []).map(i => unwrapBeer(i, tenantSlug));
 }
 
-async function getDraftBeers() {
-  const result = await docClient.send(
-    new ScanCommand({
-      TableName: BEERS_TABLE,
-      FilterExpression: 'is_active = :active AND is_draft = :draft',
-      ExpressionAttributeValues: { ':active': 1, ':draft': 1 },
-    })
+async function getAllActiveBeers(tenantSlug) {
+  const items = await scanBeers(tenantSlug, 'is_active = :active', { ':active': 1 });
+  return items.sort((a, b) => a.tap_number - b.tap_number);
+}
+
+async function getOnTapBeers(tenantSlug) {
+  const items = await scanBeers(
+    tenantSlug,
+    'is_active = :active AND is_draft = :draft',
+    { ':active': 1, ':draft': 0 },
   );
-  return (result.Items || []).sort(
+  return items.sort((a, b) => a.tap_number - b.tap_number);
+}
+
+async function getDraftBeers(tenantSlug) {
+  const items = await scanBeers(
+    tenantSlug,
+    'is_active = :active AND is_draft = :draft',
+    { ':active': 1, ':draft': 1 },
+  );
+  return items.sort(
     (a, b) => new Date(b.updated_at) - new Date(a.updated_at)
   );
 }
 
-async function getBeerById(id) {
-  const result = await docClient.send(
-    new GetCommand({
-      TableName: BEERS_TABLE,
-      Key: { id },
-    })
-  );
-  return result.Item || null;
+async function getBeerById(tenantSlug, id) {
+  const result = await docClient.send(new GetCommand({
+    TableName: BEERS_TABLE,
+    Key: { id: composeId(tenantSlug, id) },
+  }));
+  return unwrapBeer(result.Item, tenantSlug);
 }
 
-async function createBeer(beer) {
-  const id = `beer-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+async function createBeer(tenantSlug, beer) {
+  requireTenant(tenantSlug);
+  const localId = `beer-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const now = new Date().toISOString();
   const item = {
-    id,
+    id: composeId(tenantSlug, localId),
+    tenant_id: tenantSlug,
     tap_number: beer.tap_number || 0,
     name: beer.name || 'Untitled',
     description: beer.description || '',
@@ -109,13 +141,11 @@ async function createBeer(beer) {
     created_at: now,
     updated_at: now,
   };
-  await docClient.send(
-    new PutCommand({ TableName: BEERS_TABLE, Item: item })
-  );
-  return item;
+  await docClient.send(new PutCommand({ TableName: BEERS_TABLE, Item: item }));
+  return unwrapBeer(item, tenantSlug);
 }
 
-async function updateBeer(id, fields) {
+async function updateBeer(tenantSlug, id, fields) {
   const expressions = [];
   const names = {};
   const values = {};
@@ -134,42 +164,30 @@ async function updateBeer(id, fields) {
     values[':updated_at'] = new Date().toISOString();
   }
 
-  await docClient.send(
-    new UpdateCommand({
-      TableName: BEERS_TABLE,
-      Key: { id },
-      UpdateExpression: 'SET ' + expressions.join(', '),
-      ExpressionAttributeNames: names,
-      ExpressionAttributeValues: values,
-    })
-  );
+  await docClient.send(new UpdateCommand({
+    TableName: BEERS_TABLE,
+    Key: { id: composeId(tenantSlug, id) },
+    UpdateExpression: 'SET ' + expressions.join(', '),
+    ExpressionAttributeNames: names,
+    ExpressionAttributeValues: values,
+  }));
 }
-
-module.exports = {
-  getSettings,
-  putSetting,
-  getAllActiveBeers,
-  getOnTapBeers,
-  getDraftBeers,
-  getBeerById,
-  createBeer,
-  updateBeer,
-  writeLogs,
-  getRecentLogs,
-};
 
 // ---------- Logs ----------
 
-async function writeLogs(entries) {
+async function writeLogs(tenantSlug, entries) {
+  requireTenant(tenantSlug);
   if (!Array.isArray(entries) || entries.length === 0) return 0;
   const now = Date.now();
   const expiresAt = Math.floor(now / 1000) + 7 * 24 * 60 * 60; // 7 days
   const items = entries.slice(0, 100).map((e, i) => {
     const rand = Math.random().toString(36).slice(2, 8);
+    const localId = `log-${now}-${i}-${rand}`;
     return {
       PutRequest: {
         Item: {
-          id: `log-${now}-${i}-${rand}`,
+          id: composeId(tenantSlug, localId),
+          tenant_id: tenantSlug,
           ts: Number(e.ts) || now,
           type: String(e.type || 'info').slice(0, 32),
           message: String(e.message || '').slice(0, 2000),
@@ -194,10 +212,32 @@ async function writeLogs(entries) {
   return items.length;
 }
 
-async function getRecentLogs(limit = 200) {
-  const result = await docClient.send(
-    new ScanCommand({ TableName: LOGS_TABLE, Limit: 1000 })
-  );
-  const items = (result.Items || []).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+async function getRecentLogs(tenantSlug, limit = 200) {
+  const prefix = `${tenantSlug}#`;
+  const result = await docClient.send(new ScanCommand({
+    TableName: LOGS_TABLE,
+    Limit: 1000,
+    FilterExpression: 'begins_with(id, :prefix)',
+    ExpressionAttributeValues: { ':prefix': prefix },
+  }));
+  const items = (result.Items || [])
+    .map(i => ({ ...i, id: stripTenantPrefix(i.id, tenantSlug) }))
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0));
   return items.slice(0, limit);
 }
+
+module.exports = {
+  getSettings,
+  putSetting,
+  getAllActiveBeers,
+  getOnTapBeers,
+  getDraftBeers,
+  getBeerById,
+  createBeer,
+  updateBeer,
+  writeLogs,
+  getRecentLogs,
+  // helpers
+  composeId,
+  stripTenantPrefix,
+};

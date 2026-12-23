@@ -21,9 +21,9 @@ const upload = multer({
 
 // ---------- Admin dashboard ----------
 router.get('/', async (req, res) => {
-  const active = await db.getOnTapBeers();
-  const drafts = await db.getDraftBeers();
-  const beers = await db.getAllActiveBeers();
+  const active = await db.getOnTapBeers(req.tenantSlug);
+  const drafts = await db.getDraftBeers(req.tenantSlug);
+  const beers = await db.getAllActiveBeers(req.tenantSlug);
   res.render('admin/index', { beers, drafts, active });
 });
 
@@ -31,7 +31,7 @@ router.get('/', async (req, res) => {
 router.get('/logs', async (req, res) => {
   const filter = (req.query.type || '').toString();
   const limit = Math.min(parseInt(req.query.limit) || 200, 500);
-  const all = await db.getRecentLogs(500);
+  const all = await db.getRecentLogs(req.tenantSlug, 500);
   const logs = filter ? all.filter(l => l.type === filter) : all;
   res.render('admin/logs', { logs: logs.slice(0, limit), filter });
 });
@@ -43,8 +43,8 @@ router.get('/beers/new', (req, res) => {
 
 // ---------- Edit beer form ----------
 router.get('/beers/:id/edit', async (req, res) => {
-  const beer = await db.getBeerById(req.params.id);
-  if (!beer) return res.redirect('/admin');
+  const beer = await db.getBeerById(req.tenantSlug, req.params.id);
+  if (!beer) return res.redirect(req.tenantPrefix + '/admin');
   res.render('admin/beer-form', { beer });
 });
 
@@ -53,12 +53,12 @@ router.post('/beers', upload.single('image'), async (req, res) => {
   const { tap_number, name, description, abv, style, brewery, is_draft, is_coming_soon, pints_total, pints_remaining } = req.body;
   let image_path = '';
   if (req.file) {
-    image_path = await uploadFile(req.file.buffer, req.file.originalname, 'beers');
+    image_path = await uploadFile(req.tenantSlug, req.file.buffer, req.file.originalname, 'beers');
   }
   const total = parseFloat(pints_total) || 38;
   const remaining = Math.min(parseFloat(pints_remaining) || total, total);
 
-  await db.createBeer({
+  await db.createBeer(req.tenantSlug, {
     tap_number: parseInt(tap_number) || 0,
     name: name || 'Untitled',
     description: description || '',
@@ -72,23 +72,23 @@ router.post('/beers', upload.single('image'), async (req, res) => {
     pints_total: total,
   });
 
-  res.redirect('/admin');
+  res.redirect(req.tenantPrefix + '/admin');
 });
 
 // ---------- Update beer ----------
 router.post('/beers/:id', upload.single('image'), async (req, res) => {
-  const beer = await db.getBeerById(req.params.id);
-  if (!beer) return res.redirect('/admin');
+  const beer = await db.getBeerById(req.tenantSlug, req.params.id);
+  if (!beer) return res.redirect(req.tenantPrefix + '/admin');
 
   const { tap_number, name, description, abv, style, brewery, is_draft, is_coming_soon, pints_total, pints_remaining } = req.body;
   let image_path = beer.image_path;
   if (req.file) {
-    image_path = await uploadFile(req.file.buffer, req.file.originalname, 'beers');
+    image_path = await uploadFile(req.tenantSlug, req.file.buffer, req.file.originalname, 'beers');
   }
   const total = parseFloat(pints_total) || beer.pints_total;
   const remaining = Math.min(Math.max(0, parseFloat(pints_remaining) || beer.pints_remaining), total);
 
-  await db.updateBeer(req.params.id, {
+  await db.updateBeer(req.tenantSlug, req.params.id, {
     tap_number: parseInt(tap_number) || 0,
     name: name || 'Untitled',
     description: description || '',
@@ -102,31 +102,31 @@ router.post('/beers/:id', upload.single('image'), async (req, res) => {
     pints_total: total,
   });
 
-  res.redirect('/admin');
+  res.redirect(req.tenantPrefix + '/admin');
 });
 
 // ---------- Delete beer (soft) ----------
 router.post('/beers/:id/delete', async (req, res) => {
-  await db.updateBeer(req.params.id, { is_active: 0 });
-  res.redirect('/admin');
+  await db.updateBeer(req.tenantSlug, req.params.id, { is_active: 0 });
+  res.redirect(req.tenantPrefix + '/admin');
 });
 
 // ---------- Activate a draft (put it on tap) ----------
 router.post('/beers/:id/activate', async (req, res) => {
-  const beer = await db.getBeerById(req.params.id);
-  if (!beer) return res.redirect('/admin');
-  await db.updateBeer(req.params.id, {
+  const beer = await db.getBeerById(req.tenantSlug, req.params.id);
+  if (!beer) return res.redirect(req.tenantPrefix + '/admin');
+  await db.updateBeer(req.tenantSlug, req.params.id, {
     is_draft: 0,
     is_coming_soon: 0,
     pints_remaining: beer.pints_total,
   });
-  res.redirect('/admin');
+  res.redirect(req.tenantPrefix + '/admin');
 });
 
 // ---------- Move to draft ----------
 router.post('/beers/:id/to-draft', async (req, res) => {
-  await db.updateBeer(req.params.id, { is_draft: 1 });
-  res.redirect('/admin');
+  await db.updateBeer(req.tenantSlug, req.params.id, { is_draft: 1 });
+  res.redirect(req.tenantPrefix + '/admin');
 });
 
 // ---------- Settings ----------
@@ -140,19 +140,19 @@ router.post('/settings', upload.single('logo'), async (req, res) => {
   const { taproom_name, theme } = req.body;
 
   if (taproom_name !== undefined) {
-    await db.putSetting('taproom_name', taproom_name);
+    await db.putSetting(req.tenantSlug, 'taproom_name', taproom_name);
   }
 
   if (theme && VALID_THEMES.includes(theme)) {
-    await db.putSetting('theme', theme);
+    await db.putSetting(req.tenantSlug, 'theme', theme);
   }
 
   if (req.file) {
-    const logoPath = await uploadFile(req.file.buffer, req.file.originalname, 'logo');
-    await db.putSetting('logo_path', logoPath);
+    const logoPath = await uploadFile(req.tenantSlug, req.file.buffer, req.file.originalname, 'logo');
+    await db.putSetting(req.tenantSlug, 'logo_path', logoPath);
   }
 
-  res.redirect('/admin/settings');
+  res.redirect(req.tenantPrefix + '/admin/settings');
 });
 
 module.exports = router;
