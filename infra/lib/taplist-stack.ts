@@ -36,6 +36,13 @@ export class TaplistStack extends cdk.Stack {
       timeToLiveAttribute: 'expires_at',
     });
 
+    const tenantsTable = new dynamodb.Table(this, 'TenantsTable', {
+      tableName: 'TaplistTenants',
+      partitionKey: { name: 'slug', type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
     // ---------- S3 bucket for uploads ----------
     const uploadsBucket = new s3.Bucket(this, 'UploadsBucket', {
       removalPolicy: cdk.RemovalPolicy.RETAIN,
@@ -76,7 +83,9 @@ export class TaplistStack extends cdk.Stack {
         BEERS_TABLE: beersTable.tableName,
         SETTINGS_TABLE: settingsTable.tableName,
         LOGS_TABLE: logsTable.tableName,
+        TENANTS_TABLE: tenantsTable.tableName,
         UPLOADS_BUCKET: uploadsBucket.bucketName,
+        DEFAULT_TENANT_SLUG: process.env.DEFAULT_TENANT_SLUG || '',
         NODE_ENV: 'production',
       },
     });
@@ -85,6 +94,7 @@ export class TaplistStack extends cdk.Stack {
     beersTable.grantReadWriteData(fn);
     settingsTable.grantReadWriteData(fn);
     logsTable.grantReadWriteData(fn);
+    tenantsTable.grantReadWriteData(fn);
     uploadsBucket.grantReadWrite(fn);
 
     // Lambda Function URL (replaces API Gateway — simpler, no stage prefix, free)
@@ -153,6 +163,11 @@ export class TaplistStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'SettingsTableName', {
       value: settingsTable.tableName,
       description: 'DynamoDB table for settings',
+    });
+
+    new cdk.CfnOutput(this, 'TenantsTableName', {
+      value: tenantsTable.tableName,
+      description: 'DynamoDB table for tenants',
     });
   }
 }

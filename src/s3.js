@@ -4,9 +4,13 @@ const path = require('path');
 const s3 = new S3Client({ region: process.env.AWS_REGION || 'us-east-1' });
 const BUCKET = process.env.UPLOADS_BUCKET;
 
-async function uploadFile(fileBuffer, originalName, prefix) {
+// Keys are `uploads/{tenantSlug}/{prefix}/{timestamp}.ext` so a tenant's
+// files are both visibly and physically isolated inside the bucket.
+// CloudFront `/uploads/*` behaviour continues to serve them unchanged.
+async function uploadFile(tenantSlug, fileBuffer, originalName, prefix) {
+  if (!tenantSlug) throw new Error('tenantSlug is required for upload');
   const ext = path.extname(originalName);
-  const key = `uploads/${prefix}/${Date.now()}${ext}`;
+  const key = `uploads/${tenantSlug}/${prefix}/${Date.now()}${ext}`;
 
   await s3.send(
     new PutObjectCommand({
@@ -17,7 +21,6 @@ async function uploadFile(fileBuffer, originalName, prefix) {
     })
   );
 
-  // CloudFront routes /uploads/* to this bucket, so the public URL matches the key
   return `/${key}`;
 }
 
