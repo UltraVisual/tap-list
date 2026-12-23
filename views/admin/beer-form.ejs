@@ -10,15 +10,15 @@
   <div class="admin-header">
     <h1><%= settings.taproom_name %> &mdash; <%= beer ? 'Edit' : 'Add' %> Beer</h1>
     <nav>
-      <a href="/admin">&larr; Back to Admin</a>
-      <a href="/">View Tap List</a>
+      <a href="<%= tenantPrefix %>/admin">&larr; Back to Admin</a>
+      <a href="<%= tenantPrefix %>/">View Tap List</a>
     </nav>
   </div>
 
   <div class="container">
     <div class="form-card">
       <form method="POST"
-            action="<%= beer ? `/admin/beers/${beer.id}` : '/admin/beers' %>"
+            action="<%= beer ? `${tenantPrefix}/admin/beers/${beer.id}` : `${tenantPrefix}/admin/beers` %>"
             enctype="multipart/form-data">
 
         <div class="form-row">
@@ -97,7 +97,7 @@
 
         <div class="form-actions">
           <button type="submit" class="btn btn-primary"><%= beer ? 'Update Beer' : 'Add Beer' %></button>
-          <a href="/admin" class="btn btn-outline">Cancel</a>
+          <a href="<%= tenantPrefix %>/admin" class="btn btn-outline">Cancel</a>
         </div>
       </form>
     </div>

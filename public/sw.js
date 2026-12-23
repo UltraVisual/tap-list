@@ -13,12 +13,12 @@
 // The cache-badge on the client uses localStorage to remember the last
 // successful poll timestamp; it doesn't rely on custom SW response headers.
 
-const CACHE_NAME = 'taplist-v4';
+const CACHE_NAME = 'taplist-v5';
 const NETWORK_TIMEOUT_MS = 4000;
 
+// Only precache tenant-agnostic assets. HTML pages like / or /t/<slug>/ are
+// cached on-demand via the fetch handler so each tenant keeps its own copy.
 const PRECACHE_URLS = [
-  '/',
-  '/pour',
   '/public/css/display.css',
   '/public/css/pour.css',
 ];
