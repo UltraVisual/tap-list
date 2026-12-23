@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Super Admin — Drunken Taps</title>
+  <link rel="stylesheet" href="/public/css/super-admin.css">
+</head>
+<body>
+  <header class="sa-header">
+    <div>
+      <h1>Drunken Taps</h1>
+      <p class="sa-sub">Super admin — <%= superAdminTenant.email %></p>
+    </div>
+    <nav>
+      <a href="/t/<%= superAdminTenant.slug %>/admin">My admin</a>
+      <form method="POST" action="/t/<%= superAdminTenant.slug %>/admin/logout" style="display:inline">
+        <button type="submit">Log out</button>
+      </form>
+    </nav>
+  </header>
+
+  <main class="sa-main">
+
+    <% if (flash) { %>
+      <div class="sa-flash"><%= flash %></div>
+    <% } %>
+
+    <section class="sa-card sa-invite">
+      <h2>Invite a new tenant</h2>
+      <form method="POST" action="/super-admin/invite" autocomplete="off">
+        <div class="sa-form-row">
+          <div>
+            <label for="name">Display name</label>
+            <input type="text" id="name" name="name" placeholder="The Fox &amp; Hound" required>
+          </div>
+          <div>
+            <label for="email">Admin email</label>
+            <input type="email" id="email" name="email" placeholder="owner@pub.com" required>
+          </div>
+          <button type="submit" class="sa-btn-primary">Send invite</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="sa-card">
+      <h2>All tenants (<%= rows.length %>)</h2>
+      <table class="sa-table">
+        <thead>
+          <tr>
+            <th>Slug</th>
+            <th>Display name</th>
+            <th>Email</th>
+            <th>Status</th>
+            <th>Created</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% rows.forEach(t => { %>
+            <% const isMe = session && session.slug === t.slug; %>
+            <% const status = t.password_hash ? 'active' : (t.signup_token ? 'invited' : 'no-password'); %>
+            <tr>
+              <td class="sa-slug">
+                <a href="/t/<%= t.slug %>/" title="Open display"><%= t.slug %></a>
+                <% if (t.is_super_admin) { %><span class="sa-badge sa-badge-super">super</span><% } %>
+                <% if (isMe) { %><span class="sa-badge sa-badge-me">you</span><% } %>
+              </td>
+              <td><%= t.display_name %></td>
+              <td><%= t.email %></td>
+              <td><span class="sa-badge sa-badge-<%= status %>"><%= status %></span></td>
+              <td class="sa-meta"><%= (t.created_at || '').slice(0, 10) %></td>
+              <td class="sa-actions">
+                <% if (!t.password_hash) { %>
+                  <form method="POST" action="/super-admin/tenants/<%= t.slug %>/resend-invite" style="display:inline">
+                    <button type="submit" class="sa-btn-sm">Resend invite</button>
+                  </form>
+                <% } else { %>
+                  <form method="POST" action="/super-admin/tenants/<%= t.slug %>/reset-password" style="display:inline">
+                    <button type="submit" class="sa-btn-sm">Reset password</button>
+                  </form>
+                <% } %>
+                <% if (!isMe) { %>
+                  <form method="POST" action="/super-admin/tenants/<%= t.slug %>/delete" style="display:inline"
+                        onsubmit="return confirm('Delete tenant <%= t.slug %> (<%= t.email %>)? Their beers, settings and uploads stay in storage but they lose admin access immediately.')">
+                    <button type="submit" class="sa-btn-sm sa-btn-danger">Delete</button>
+                  </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </section>
+
+  </main>
+</body>
+</html>
