@@ -115,6 +115,53 @@ async function cmdAdd(flags) {
   console.log('');
 }
 
+async function cmdInvite(flags) {
+  const { email, name } = flags;
+  const baseUrl = flags['base-url'] || process.env.APP_BASE_URL;
+  if (!email || !name) {
+    console.error('Usage: tenants invite --email <email> --name <display name> [--base-url https://...]');
+    console.error('  Creates a tenant and emails them a signup link (SES_FROM_ADDRESS must be set).');
+    console.error('  Without --base-url the link uses APP_BASE_URL, falling back to a printed token.');
+    process.exit(1);
+  }
+
+  const { slug, signup_token } = await tenants.createTenant({
+    email,
+    display_name: name,
+  });
+  console.log(`\nTenant created (slug: ${slug})`);
+
+  // Load the email helper lazily so this CLI works even when @aws-sdk/sesv2
+  // isn't installed in the local node_modules (production bundle only).
+  let email_helper;
+  try { email_helper = require('../src/email'); } catch (e) {
+    console.error('Could not load src/email.js — install deps first (npm install).');
+    process.exit(1);
+  }
+
+  // Build a fake req so inviteEmail uses the base URL we configured.
+  const fakeReq = {
+    get: (h) => h.toLowerCase() === 'host' && baseUrl ? baseUrl.replace(/^https?:\/\//, '') : '',
+    protocol: baseUrl && baseUrl.startsWith('http://') ? 'http' : 'https',
+  };
+  const msg = email_helper.inviteEmail({
+    to: email,
+    displayName: name,
+    signupToken: signup_token,
+    req: fakeReq,
+  });
+
+  const result = await email_helper.sendEmail(msg);
+  if (result.delivered) {
+    console.log(`\nInvite email sent to ${email}`);
+    console.log(`Signup link (valid 7 days):\n  ${msg.url}`);
+  } else {
+    console.log(`\nEmail NOT delivered (${result.reason}).`);
+    console.log(`Share this signup link with them manually (valid 7 days):\n  ${msg.url}`);
+  }
+  console.log('');
+}
+
 async function cmdList() {
   const rows = await tenants.listTenants();
   if (rows.length === 0) {
@@ -261,13 +308,14 @@ async function main() {
 
   switch (sub) {
     case 'add':          return cmdAdd(flags);
+    case 'invite':       return cmdInvite(flags);
     case 'list':         return cmdList();
     case 'show':         return cmdShow(flags);
     case 'delete':       return cmdDelete(flags);
     case 'set-password': return cmdSetPassword(flags);
     case 'migrate':      return cmdMigrate(flags);
     default:
-      console.error('Subcommands: add | list | show | delete | set-password | migrate');
+      console.error('Subcommands: add | invite | list | show | delete | set-password | migrate');
       process.exit(1);
   }
 }

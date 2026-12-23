@@ -4,6 +4,8 @@ import * as dynamodb from 'aws-cdk-lib/aws-dynamodb';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import { Construct } from 'constructs';
 import * as path from 'path';
 
@@ -41,6 +43,20 @@ export class TaplistStack extends cdk.Stack {
       partitionKey: { name: 'slug', type: dynamodb.AttributeType.STRING },
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       removalPolicy: cdk.RemovalPolicy.RETAIN,
+    });
+
+    // ---------- JWT signing secret ----------
+    // Auto-generated 64-char random string. Stored in Secrets Manager and
+    // fetched by the Lambda at cold start. Rotating by deleting the secret
+    // and letting CDK regenerate is fine — it just invalidates all sessions
+    // (users log in again).
+    const jwtSecret = new secretsmanager.Secret(this, 'JwtSecret', {
+      description: 'Signing secret for tenant JWT session cookies',
+      generateSecretString: {
+        excludePunctuation: true,
+        includeSpace: false,
+        passwordLength: 64,
+      },
     });
 
     // ---------- S3 bucket for uploads ----------
@@ -86,6 +102,12 @@ export class TaplistStack extends cdk.Stack {
         TENANTS_TABLE: tenantsTable.tableName,
         UPLOADS_BUCKET: uploadsBucket.bucketName,
         DEFAULT_TENANT_SLUG: process.env.DEFAULT_TENANT_SLUG || '',
+        JWT_SECRET_ARN: jwtSecret.secretArn,
+        // Set these in the pipeline's CodeBuild env when email delivery is
+        // ready. Until then, the app prints signup/reset links to CloudWatch
+        // instead of sending them — see src/email.js.
+        SES_FROM_ADDRESS: process.env.SES_FROM_ADDRESS || '',
+        APP_BASE_URL: process.env.APP_BASE_URL || '',
         NODE_ENV: 'production',
       },
     });
@@ -96,6 +118,13 @@ export class TaplistStack extends cdk.Stack {
     logsTable.grantReadWriteData(fn);
     tenantsTable.grantReadWriteData(fn);
     uploadsBucket.grantReadWrite(fn);
+    jwtSecret.grantRead(fn);
+
+    // Allow Lambda to send email via SES (noop if SES_FROM_ADDRESS is unset).
+    fn.addToRolePolicy(new iam.PolicyStatement({
+      actions: ['ses:SendEmail', 'ses:SendRawEmail'],
+      resources: ['*'],
+    }));
 
     // Lambda Function URL (replaces API Gateway — simpler, no stage prefix, free)
     const fnUrl = fn.addFunctionUrl({

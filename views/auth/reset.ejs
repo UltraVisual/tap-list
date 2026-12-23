@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Set new password — Drunken Taps</title>
+  <link rel="stylesheet" href="/public/css/auth.css">
+</head>
+<body>
+  <main class="auth-card">
+    <h1>Set a new password</h1>
+    <p class="auth-sub">For <strong><%= tenant.display_name %></strong></p>
+
+    <% if (error) { %><div class="auth-error"><%= error %></div><% } %>
+
+    <form method="POST" action="/reset/<%= token %>" autocomplete="on">
+      <label for="password">New password</label>
+      <input type="password" id="password" name="password" required autofocus autocomplete="new-password" minlength="8">
+
+      <label for="password_confirm">Confirm password</label>
+      <input type="password" id="password_confirm" name="password_confirm" required autocomplete="new-password" minlength="8">
+
+      <button type="submit" class="btn-primary">Update password</button>
+    </form>
+  </main>
+</body>
+</html>
