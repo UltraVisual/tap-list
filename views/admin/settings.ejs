@@ -67,14 +67,14 @@
   <div class="admin-header">
     <h1><%= settings.taproom_name %> &mdash; Settings</h1>
     <nav>
-      <a href="/admin">&larr; Back to Admin</a>
-      <a href="/">View Tap List</a>
+      <a href="<%= tenantPrefix %>/admin">&larr; Back to Admin</a>
+      <a href="<%= tenantPrefix %>/">View Tap List</a>
     </nav>
   </div>
 
   <div class="container">
     <div class="form-card">
-      <form method="POST" action="/admin/settings" enctype="multipart/form-data">
+      <form method="POST" action="<%= tenantPrefix %>/admin/settings" enctype="multipart/form-data">
         <div class="form-group">
           <label for="taproom_name">Tap Room Name</label>
           <input type="text" id="taproom_name" name="taproom_name"

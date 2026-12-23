@@ -14,21 +14,25 @@ app.set('views', path.join(__dirname, '..', 'views'));
 // Middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use('/public', express.static(path.join(__dirname, '..', 'public')));
+app.use('/public', express.static(path.join(__dirname, '..', 'public'), {
+  setHeaders: (res, filePath) => {
+    // Allow the service worker to claim the root scope so it can intercept
+    // tenant-scoped URLs like /t/<slug>/api/beers, not just /public/*.
+    if (filePath.endsWith('/sw.js') || filePath.endsWith('\\sw.js')) {
+      res.setHeader('Service-Worker-Allowed', '/');
+    }
+  },
+}));
 
 // ---------- Tenant resolution ----------
-// A URL that begins with /t/:slug names the tenant explicitly. Everything
-// else (/, /admin, /api, /pour — the legacy routes the Pi kiosk uses) is
-// resolved to a default tenant. The default is:
-//   1. process.env.DEFAULT_TENANT_SLUG if set, else
-//   2. the only tenant row, if the tenants table has exactly one.
-// This means freshly running `npm run tenants -- migrate ...` is enough to
-// bring the display back online with no env/CDK changes.
-
+// URLs beginning with /t/<slug>/ name the tenant explicitly. Everything else
+// (the legacy single-tenant paths: /, /admin, /api, /pour) resolves to a
+// default tenant — DEFAULT_TENANT_SLUG if set, otherwise the only tenant row
+// when the table has exactly one. Keeps the Pi kiosk working after PR 1.
 const EXPLICIT_DEFAULT_SLUG = process.env.DEFAULT_TENANT_SLUG || '';
 let resolvedDefaultSlug = EXPLICIT_DEFAULT_SLUG || null;
 let resolvedDefaultCheckedAt = 0;
-const DEFAULT_SLUG_TTL_MS = 60 * 1000;   // re-check once a minute if unset
+const DEFAULT_SLUG_TTL_MS = 60 * 1000;
 
 async function resolveDefaultSlug() {
   if (EXPLICIT_DEFAULT_SLUG) return EXPLICIT_DEFAULT_SLUG;
@@ -97,7 +101,13 @@ async function renderPour(req, res, next) {
   } catch (err) { next(err); }
 }
 
-// ---------- Legacy single-tenant routes (keep the Pi kiosk working) ----------
+// ---------- Routes: tenant-scoped (preferred, for multi-tenant) ----------
+app.get('/t/:slug', renderDisplay);
+app.get('/t/:slug/pour', renderPour);
+app.use('/t/:slug/admin', adminRoutes);
+app.use('/t/:slug/api', apiRoutes);
+
+// ---------- Routes: legacy single-tenant (keeps the Pi kiosk working) ----------
 app.get('/', renderDisplay);
 app.get('/pour', renderPour);
 app.use('/admin', adminRoutes);

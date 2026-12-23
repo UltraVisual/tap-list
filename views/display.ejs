@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><%= settings.taproom_name %> - Tap List</title>
   <link rel="stylesheet" href="/public/css/display.css?v=<%= Date.now() %>">
+  <script>window.TAPLIST_API_BASE = '<%= tenantPrefix %>';</script>
   <script src="/public/js/logger.js" defer></script>
   <% const themeMap = {
     dark:       { bg: '#111',    cardBg: '#1a1a1a', cardBorder: '#2a2a2a', text: '#f0f0f0', textMuted: '#999',    accent: '#f5a623' },
@@ -46,7 +47,7 @@
     <% if (beers.length === 0) { %>
       <div class="empty-state">
         <p>No beers on tap right now.</p>
-        <p class="subtle">Head to <a href="/admin">/admin</a> to add some.</p>
+        <p class="subtle">Head to <a href="<%= tenantPrefix %>/admin">admin</a> to add some.</p>
       </div>
     <% } %>
     <% beers.forEach(beer => { %>
@@ -178,12 +179,14 @@
 
     // ---- Live poll ----
     const BASE = '<%= baseUrl %>';
+    const TENANT_PREFIX = '<%= tenantPrefix %>';
+    const API_BASE = BASE + TENANT_PREFIX;
     let knownCount = document.querySelectorAll('.tap-card').length;
     let knownVersion = null;
 
     async function refreshBeers() {
       try {
-        const res = await fetch(BASE + '/api/beers', { cache: 'no-store' });
+        const res = await fetch(API_BASE + '/api/beers', { cache: 'no-store' });
         if (!res.ok) throw new Error('bad status ' + res.status);
         const version = res.headers.get('X-Taplist-Version');
         const beers = await res.json();
@@ -206,7 +209,7 @@
 
     // ---- Service worker ----
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/public/sw.js').catch(() => {});
+      navigator.serviceWorker.register('/public/sw.js', { scope: '/' }).catch(() => {});
     }
 
     // ---- Long-press to force refresh (touch and mouse) ----
@@ -311,7 +314,7 @@
         allBtns.forEach(b => b.disabled = true);
 
         try {
-          const res = await fetch(`${BASE}/api/beers/${id}/pour`, {
+          const res = await fetch(`${API_BASE}/api/beers/${id}/pour`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ amount }),

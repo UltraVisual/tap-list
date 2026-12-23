@@ -5,16 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin - <%= settings.taproom_name %></title>
   <link rel="stylesheet" href="/public/css/admin.css">
+  <script>window.TAPLIST_API_BASE = '<%= tenantPrefix %>';</script>
   <script src="/public/js/logger.js" defer></script>
 </head>
 <body>
   <div class="admin-header">
     <h1><%= settings.taproom_name %> &mdash; Admin</h1>
     <nav>
-      <a href="/">View Tap List</a>
-      <a href="/pour">Pour Tracker</a>
-      <a href="/admin/settings">Settings</a>
-      <a href="/admin/logs">Logs</a>
+      <a href="<%= tenantPrefix %>/">View Tap List</a>
+      <a href="<%= tenantPrefix %>/pour">Pour Tracker</a>
+      <a href="<%= tenantPrefix %>/admin/settings">Settings</a>
+      <a href="<%= tenantPrefix %>/admin/logs">Logs</a>
     </nav>
   </div>
 
@@ -22,7 +23,7 @@
     <!-- Active Beers -->
     <div class="section-header">
       <h2>On Tap</h2>
-      <a href="/admin/beers/new" class="btn btn-primary">+ Add Beer</a>
+      <a href="<%= tenantPrefix %>/admin/beers/new" class="btn btn-primary">+ Add Beer</a>
     </div>
 
     <% if (active.length === 0) { %>
@@ -59,11 +60,11 @@
               <td><%= beer.abv.toFixed(1) %>%</td>
               <td><%= Math.round(beer.pints_remaining) %> / <%= beer.pints_total %></td>
               <td class="actions">
-                <a href="/admin/beers/<%= beer.id %>/edit" class="btn btn-outline btn-sm">Edit</a>
-                <form method="POST" action="/admin/beers/<%= beer.id %>/to-draft" style="display:inline">
+                <a href="<%= tenantPrefix %>/admin/beers/<%= beer.id %>/edit" class="btn btn-outline btn-sm">Edit</a>
+                <form method="POST" action="<%= tenantPrefix %>/admin/beers/<%= beer.id %>/to-draft" style="display:inline">
                   <button type="submit" class="btn btn-outline btn-sm" title="Move to drafts">To Draft</button>
                 </form>
-                <form method="POST" action="/admin/beers/<%= beer.id %>/delete" style="display:inline"
+                <form method="POST" action="<%= tenantPrefix %>/admin/beers/<%= beer.id %>/delete" style="display:inline"
                       onsubmit="return confirm('Remove this beer?')">
                   <button type="submit" class="btn btn-danger btn-sm">Remove</button>
                 </form>
@@ -111,11 +112,11 @@
               <td><%= beer.style || '--' %></td>
               <td><%= beer.abv.toFixed(1) %>%</td>
               <td class="actions">
-                <form method="POST" action="/admin/beers/<%= beer.id %>/activate" style="display:inline">
+                <form method="POST" action="<%= tenantPrefix %>/admin/beers/<%= beer.id %>/activate" style="display:inline">
                   <button type="submit" class="btn btn-success btn-sm">Put on Tap</button>
                 </form>
-                <a href="/admin/beers/<%= beer.id %>/edit" class="btn btn-outline btn-sm">Edit</a>
-                <form method="POST" action="/admin/beers/<%= beer.id %>/delete" style="display:inline"
+                <a href="<%= tenantPrefix %>/admin/beers/<%= beer.id %>/edit" class="btn btn-outline btn-sm">Edit</a>
+                <form method="POST" action="<%= tenantPrefix %>/admin/beers/<%= beer.id %>/delete" style="display:inline"
                       onsubmit="return confirm('Remove this beer?')">
                   <button type="submit" class="btn btn-danger btn-sm">Remove</button>
                 </form>

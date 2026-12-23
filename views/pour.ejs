@@ -11,14 +11,15 @@
   <link rel="manifest" href="/public/manifest.json">
   <link rel="apple-touch-icon" href="/public/icons/icon-192x192.png">
   <link rel="stylesheet" href="/public/css/pour.css">
+  <script>window.TAPLIST_API_BASE = '<%= tenantPrefix %>';</script>
   <script src="/public/js/logger.js" defer></script>
 </head>
 <body>
   <header class="header">
     <h1>Pour Tracker</h1>
     <nav>
-      <a href="/">Tap List</a>
-      <a href="/admin">Admin</a>
+      <a href="<%= tenantPrefix %>/">Tap List</a>
+      <a href="<%= tenantPrefix %>/admin">Admin</a>
     </nav>
   </header>
 
@@ -65,7 +66,7 @@
         btn.textContent = '...';
 
         try {
-          const res = await fetch(`<%= baseUrl %>/api/beers/${id}/pour`, {
+          const res = await fetch(`<%= baseUrl %><%= tenantPrefix %>/api/beers/${id}/pour`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ amount: parseFloat(amount) }),
@@ -97,7 +98,7 @@
   </script>
   <script>
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/public/sw.js');
+      navigator.serviceWorker.register('/public/sw.js', { scope: '/' });
     }
   </script>
 </body>

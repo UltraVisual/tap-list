@@ -4,6 +4,10 @@
 //
 // Include with: <script src="/public/js/logger.js"></script>
 // Then use window.TapLogger.log(type, message, extra).
+//
+// If the embedding page sets window.TAPLIST_API_BASE (e.g. "/t/r6gqpdji")
+// the logger will POST to <base>/api/logs instead of /api/logs — needed so
+// log entries land under the correct tenant on /t/<slug>/* pages.
 
 (function () {
   var LS_BUFFER   = 'taplist:logs:buffer';
@@ -68,7 +72,8 @@
     var batch = buf.slice(0, 100);
     writeBuffer(buf.slice(batch.length));
     try {
-      fetch('/api/logs', {
+      var apiBase = (typeof window.TAPLIST_API_BASE === 'string') ? window.TAPLIST_API_BASE : '';
+      fetch(apiBase + '/api/logs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(batch),
