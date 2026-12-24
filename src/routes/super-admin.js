@@ -4,16 +4,30 @@
 
 const express = require('express');
 const tenants = require('../tenants');
+const db = require('../db');
+const s3 = require('../s3');
 const email = require('../email');
 
 const router = express.Router();
+
+function flashRedirect(res, msg) {
+  res.redirect('/super-admin?flash=' + encodeURIComponent(msg));
+}
 
 // ---------- Dashboard ----------
 router.get('/', async (req, res, next) => {
   try {
     const rows = await tenants.listTenants();
+    // Fetch per-tenant usage stats in parallel. Each stat call is 2 scans —
+    // fine for a handful of tenants, we'd move to a DynamoDB GSI or
+    // precomputed counter if this ever had to scale to hundreds.
+    const stats = await Promise.all(
+      rows.map(t => db.getTenantStats(t.slug).catch(() => null))
+    );
+    const rowsWithStats = rows.map((t, i) => ({ ...t, stats: stats[i] }));
+
     res.render('super-admin/index', {
-      rows,
+      rows: rowsWithStats,
       flash: req.query.flash || null,
     });
   } catch (err) { next(err); }
@@ -25,14 +39,12 @@ router.post('/invite', async (req, res, next) => {
     const emailInput = String(req.body.email || '').trim().toLowerCase();
     const name = String(req.body.name || '').trim();
     if (!emailInput || !name) {
-      return res.redirect('/super-admin?flash=' + encodeURIComponent('Email and display name are required.'));
+      return flashRedirect(res, 'Email and display name are required.');
     }
 
     const existing = await tenants.getTenantByEmail(emailInput);
     if (existing) {
-      return res.redirect('/super-admin?flash=' + encodeURIComponent(
-        `${emailInput} already belongs to ${existing.slug}.`
-      ));
+      return flashRedirect(res, `${emailInput} already belongs to ${existing.slug}.`);
     }
 
     const { slug, signup_token } = await tenants.createTenant({
@@ -48,10 +60,10 @@ router.post('/invite', async (req, res, next) => {
     });
     const result = await email.sendEmail(msg);
 
-    const flash = result.delivered
+    flashRedirect(res, result.delivered
       ? `Invited ${emailInput} — email sent.`
-      : `Created tenant ${slug}. Email NOT sent (${result.reason}). Share this link manually: ${msg.url}`;
-    res.redirect('/super-admin?flash=' + encodeURIComponent(flash));
+      : `Created tenant ${slug}. Email NOT sent (${result.reason}). Share this link manually: ${msg.url}`
+    );
   } catch (err) { next(err); }
 });
 
@@ -59,11 +71,9 @@ router.post('/invite', async (req, res, next) => {
 router.post('/tenants/:slug/resend-invite', async (req, res, next) => {
   try {
     const tenant = await tenants.getTenantBySlug(req.params.slug);
-    if (!tenant) return res.redirect('/super-admin?flash=' + encodeURIComponent('Unknown tenant.'));
+    if (!tenant) return flashRedirect(res, 'Unknown tenant.');
     if (tenant.password_hash) {
-      return res.redirect('/super-admin?flash=' + encodeURIComponent(
-        `${tenant.email} is already signed up — issue a password reset instead.`
-      ));
+      return flashRedirect(res, `${tenant.email} is already signed up — issue a password reset instead.`);
     }
 
     const token = await tenants.reissueSignupToken(tenant.slug);
@@ -75,10 +85,10 @@ router.post('/tenants/:slug/resend-invite', async (req, res, next) => {
     });
     const result = await email.sendEmail(msg);
 
-    const flash = result.delivered
+    flashRedirect(res, result.delivered
       ? `Fresh invite sent to ${tenant.email}.`
-      : `Email NOT sent (${result.reason}). Share this link manually: ${msg.url}`;
-    res.redirect('/super-admin?flash=' + encodeURIComponent(flash));
+      : `Email NOT sent (${result.reason}). Share this link manually: ${msg.url}`
+    );
   } catch (err) { next(err); }
 });
 
@@ -86,7 +96,7 @@ router.post('/tenants/:slug/resend-invite', async (req, res, next) => {
 router.post('/tenants/:slug/reset-password', async (req, res, next) => {
   try {
     const tenant = await tenants.getTenantBySlug(req.params.slug);
-    if (!tenant) return res.redirect('/super-admin?flash=' + encodeURIComponent('Unknown tenant.'));
+    if (!tenant) return flashRedirect(res, 'Unknown tenant.');
 
     const token = await tenants.issueResetToken(tenant.slug);
     const msg = email.resetEmail({
@@ -97,30 +107,46 @@ router.post('/tenants/:slug/reset-password', async (req, res, next) => {
     });
     const result = await email.sendEmail(msg);
 
-    const flash = result.delivered
+    flashRedirect(res, result.delivered
       ? `Reset link sent to ${tenant.email}.`
-      : `Email NOT sent (${result.reason}). Share this link manually: ${msg.url}`;
-    res.redirect('/super-admin?flash=' + encodeURIComponent(flash));
+      : `Email NOT sent (${result.reason}). Share this link manually: ${msg.url}`
+    );
   } catch (err) { next(err); }
 });
 
 // ---------- Delete a tenant ----------
+// `purge=1` ALSO deletes all beers, settings, logs and S3 uploads for the
+// tenant. The UI requires typing the slug into a confirm field; the
+// server double-checks it here so a crafted form can't delete the wrong row.
 router.post('/tenants/:slug/delete', async (req, res, next) => {
   try {
-    // Don't let the super admin delete themselves.
     if (req.session && req.session.slug === req.params.slug) {
-      return res.redirect('/super-admin?flash=' + encodeURIComponent(
-        `Can't delete your own tenant from here — do it via the CLI.`
-      ));
+      return flashRedirect(res, `Can't delete your own tenant from here — do it via the CLI.`);
     }
 
     const tenant = await tenants.getTenantBySlug(req.params.slug);
-    if (!tenant) return res.redirect('/super-admin?flash=' + encodeURIComponent('Unknown tenant.'));
+    if (!tenant) return flashRedirect(res, 'Unknown tenant.');
+
+    const purge = req.body.purge === '1' || req.body.purge === 'on';
+    if (purge) {
+      const confirmText = String(req.body.confirm_slug || '').trim();
+      if (confirmText !== tenant.slug) {
+        return flashRedirect(res, `Purge confirmation failed — typed slug didn't match "${tenant.slug}".`);
+      }
+    }
+
+    let purgeSummary = '';
+    if (purge) {
+      const [dynamoCounts, s3Counts] = await Promise.all([
+        db.purgeTenantData(tenant.slug),
+        s3.purgeTenantUploads(tenant.slug),
+      ]);
+      purgeSummary = ` Purged ${dynamoCounts.beers.deleted} beers, ${dynamoCounts.settings.deleted} settings, ${dynamoCounts.logs.deleted} logs and ${s3Counts.deleted} uploaded files.`;
+    }
 
     await tenants.deleteTenant(tenant.slug);
-    res.redirect('/super-admin?flash=' + encodeURIComponent(
-      `Deleted tenant ${tenant.slug} (${tenant.email}). Their beers, settings and uploads remain in DynamoDB/S3 under the ${tenant.slug}# prefix.`
-    ));
+
+    flashRedirect(res, `Deleted tenant ${tenant.slug} (${tenant.email}).${purgeSummary}${purge ? '' : ' Their beers, settings and uploads remain under the ' + tenant.slug + '# prefix.'}`);
   } catch (err) { next(err); }
 });
 

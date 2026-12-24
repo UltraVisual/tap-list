@@ -244,3 +244,135 @@ html, body {
   background: rgba(224, 75, 75, 0.15);
   border-color: var(--danger);
 }
+
+.sa-wrap {
+  overflow-wrap: anywhere;
+  max-width: 220px;
+}
+
+.sa-meta-sep {
+  color: var(--text-muted);
+  margin: 0 0.1rem;
+}
+
+/* Setup pills for logo/PIN/theme */
+.sa-setup {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.sa-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 0.4rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.sa-pill-pin {
+  background: rgba(76, 175, 80, 0.2);
+  color: #a2dca4;
+}
+
+.sa-pill-theme {
+  background: rgba(102, 16, 242, 0.2);
+  color: #c9b8ff;
+}
+
+/* Delete modal */
+.sa-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 1rem;
+}
+
+.sa-modal[hidden] { display: none; }
+
+.sa-modal-body {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+  max-width: 480px;
+  width: 100%;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+.sa-modal-body h3 {
+  font-size: 1.05rem;
+  margin-bottom: 0.4rem;
+}
+
+.sa-modal-body code {
+  font-family: ui-monospace, Menlo, monospace;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 0.05rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+.sa-modal-sub {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  margin-bottom: 1rem;
+}
+
+.sa-check {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  background: rgba(224, 75, 75, 0.08);
+  border: 1px solid rgba(224, 75, 75, 0.25);
+  padding: 0.7rem 0.85rem;
+  border-radius: 7px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.sa-check input[type="checkbox"] {
+  margin-top: 0.2rem;
+}
+
+#confirmSlugInput {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--card-border);
+  border-radius: 7px;
+  padding: 0.55rem 0.75rem;
+  color: var(--text);
+  font-size: 0.95rem;
+  font-family: ui-monospace, Menlo, monospace;
+  margin-top: 0.3rem;
+}
+
+#confirmSlugInput:focus {
+  outline: none;
+  border-color: var(--danger);
+}
+
+.sa-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.sa-btn-sm:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}

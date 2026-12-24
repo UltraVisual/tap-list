@@ -52,6 +52,9 @@
             <th>Display name</th>
             <th>Email</th>
             <th>Status</th>
+            <th>Beers (on tap / drafts / soon)</th>
+            <th>Last update</th>
+            <th>Setup</th>
             <th>Created</th>
             <th>Actions</th>
           </tr>
@@ -60,6 +63,7 @@
           <% rows.forEach(t => { %>
             <% const isMe = session && session.slug === t.slug; %>
             <% const status = t.password_hash ? 'active' : (t.signup_token ? 'invited' : 'no-password'); %>
+            <% const s = t.stats || {}; %>
             <tr>
               <td class="sa-slug">
                 <a href="/t/<%= t.slug %>/" title="Open display"><%= t.slug %></a>
@@ -67,8 +71,27 @@
                 <% if (isMe) { %><span class="sa-badge sa-badge-me">you</span><% } %>
               </td>
               <td><%= t.display_name %></td>
-              <td><%= t.email %></td>
+              <td class="sa-wrap"><%= t.email %></td>
               <td><span class="sa-badge sa-badge-<%= status %>"><%= status %></span></td>
+              <td class="sa-meta">
+                <% if (t.stats) { %>
+                  <strong><%= s.beers_on_tap %></strong>
+                  <span class="sa-meta-sep">/</span>
+                  <%= s.beers_draft %>
+                  <span class="sa-meta-sep">/</span>
+                  <%= s.beers_coming_soon %>
+                <% } else { %>
+                  &mdash;
+                <% } %>
+              </td>
+              <td class="sa-meta">
+                <%= s.last_beer_update ? s.last_beer_update.slice(0, 10) : '—' %>
+              </td>
+              <td class="sa-setup">
+                <% if (s.has_logo) { %><span class="sa-pill" title="Logo uploaded">L</span><% } %>
+                <% if (s.pour_pin_set) { %><span class="sa-pill sa-pill-pin" title="Pour PIN set">P</span><% } %>
+                <% if (s.theme && s.theme !== 'dark') { %><span class="sa-pill sa-pill-theme" title="Theme: <%= s.theme %>"><%= s.theme.slice(0,2) %></span><% } %>
+              </td>
               <td class="sa-meta"><%= (t.created_at || '').slice(0, 10) %></td>
               <td class="sa-actions">
                 <% if (!t.password_hash) { %>
@@ -81,10 +104,7 @@
                   </form>
                 <% } %>
                 <% if (!isMe) { %>
-                  <form method="POST" action="/super-admin/tenants/<%= t.slug %>/delete" style="display:inline"
-                        onsubmit="return confirm('Delete tenant <%= t.slug %> (<%= t.email %>)? Their beers, settings and uploads stay in storage but they lose admin access immediately.')">
-                    <button type="submit" class="sa-btn-sm sa-btn-danger">Delete</button>
-                  </form>
+                  <button type="button" class="sa-btn-sm sa-btn-danger" onclick="openDelete('<%= t.slug %>', '<%= t.email %>')">Delete…</button>
                 <% } %>
               </td>
             </tr>
@@ -94,5 +114,72 @@
     </section>
 
   </main>
+
+  <!-- Delete modal -->
+  <div id="deleteModal" class="sa-modal" hidden>
+    <div class="sa-modal-body">
+      <h3>Delete tenant <code id="deleteSlug"></code>?</h3>
+      <p class="sa-modal-sub"><code id="deleteEmail"></code> will lose admin access immediately.</p>
+
+      <form id="deleteForm" method="POST" action="">
+        <label class="sa-check">
+          <input type="checkbox" id="purgeCheck" name="purge" value="1">
+          <span>Also delete all their data (beers, settings, logs, uploaded images). This <strong>cannot be undone</strong>.</span>
+        </label>
+
+        <div id="purgeFields" hidden>
+          <p class="sa-modal-sub" style="margin-top: 0.75rem;">Type <code id="purgeSlug"></code> below to confirm:</p>
+          <input type="text" name="confirm_slug" id="confirmSlugInput" autocomplete="off" spellcheck="false">
+        </div>
+
+        <div class="sa-modal-actions">
+          <button type="button" class="sa-btn-sm" onclick="closeDelete()">Cancel</button>
+          <button type="submit" class="sa-btn-sm sa-btn-danger" id="deleteSubmit">Delete tenant row only</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const modal = document.getElementById('deleteModal');
+    const purgeCheck = document.getElementById('purgeCheck');
+    const purgeFields = document.getElementById('purgeFields');
+    const confirmInput = document.getElementById('confirmSlugInput');
+    const submitBtn = document.getElementById('deleteSubmit');
+    let currentSlug = null;
+
+    function openDelete(slug, email) {
+      currentSlug = slug;
+      document.getElementById('deleteSlug').textContent = slug;
+      document.getElementById('deleteEmail').textContent = email;
+      document.getElementById('purgeSlug').textContent = slug;
+      document.getElementById('deleteForm').action = '/super-admin/tenants/' + slug + '/delete';
+      purgeCheck.checked = false;
+      purgeFields.hidden = true;
+      confirmInput.value = '';
+      submitBtn.textContent = 'Delete tenant row only';
+      submitBtn.disabled = false;
+      modal.hidden = false;
+    }
+    function closeDelete() { modal.hidden = true; currentSlug = null; }
+
+    purgeCheck.addEventListener('change', () => {
+      purgeFields.hidden = !purgeCheck.checked;
+      if (purgeCheck.checked) {
+        submitBtn.textContent = 'Delete tenant AND wipe all data';
+        updateSubmit();
+      } else {
+        submitBtn.textContent = 'Delete tenant row only';
+        submitBtn.disabled = false;
+      }
+    });
+    function updateSubmit() {
+      submitBtn.disabled = purgeCheck.checked && confirmInput.value.trim() !== currentSlug;
+    }
+    confirmInput.addEventListener('input', updateSubmit);
+
+    modal.addEventListener('click', (e) => { if (e.target === modal) closeDelete(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDelete(); });
+  </script>
 </body>
 </html>

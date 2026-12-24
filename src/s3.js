@@ -1,4 +1,4 @@
-const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, PutObjectCommand, ListObjectsV2Command, DeleteObjectsCommand } = require('@aws-sdk/client-s3');
 const sharp = require('sharp');
 const path = require('path');
 
@@ -68,4 +68,29 @@ function getMimeType(ext) {
   return map[ext.toLowerCase()] || 'application/octet-stream';
 }
 
-module.exports = { uploadFile };
+// Delete every object under uploads/{tenantSlug}/ — used by the super-admin
+// tenant-purge flow. Paginates the list + batches deletes (max 1000 per call).
+async function purgeTenantUploads(tenantSlug) {
+  const prefix = `uploads/${tenantSlug}/`;
+  let totalDeleted = 0;
+  let cursor;
+  do {
+    const list = await s3.send(new ListObjectsV2Command({
+      Bucket: BUCKET,
+      Prefix: prefix,
+      ContinuationToken: cursor,
+    }));
+    const keys = (list.Contents || []).map(o => ({ Key: o.Key }));
+    if (keys.length > 0) {
+      await s3.send(new DeleteObjectsCommand({
+        Bucket: BUCKET,
+        Delete: { Objects: keys, Quiet: true },
+      }));
+      totalDeleted += keys.length;
+    }
+    cursor = list.IsTruncated ? list.NextContinuationToken : undefined;
+  } while (cursor);
+  return { deleted: totalDeleted };
+}
+
+module.exports = { uploadFile, purgeTenantUploads };
