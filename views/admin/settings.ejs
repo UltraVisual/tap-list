@@ -118,6 +118,22 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <label for="pour_pin">Pour PIN (optional)</label>
+          <input type="text" id="pour_pin" name="pour_pin" inputmode="numeric"
+                 pattern="[0-9]{4,8}" maxlength="8"
+                 placeholder="<%= settings.pour_pin_hash ? '•••• (currently set — enter a new one to change)' : 'leave blank to allow anyone to pour' %>">
+          <p style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.3rem;">
+            4&ndash;8 digit code. When set, staff must enter it once per device before they can pour. Protects your pour tracker on a shared URL.
+          </p>
+          <% if (settings.pour_pin_hash) { %>
+            <div class="form-check" style="margin-top: 0.5rem;">
+              <input type="checkbox" id="clear_pour_pin" name="clear_pour_pin">
+              <label for="clear_pour_pin">Clear pour PIN (anyone will be able to pour)</label>
+            </div>
+          <% } %>
+        </div>
+
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">Save Settings</button>
         </div>

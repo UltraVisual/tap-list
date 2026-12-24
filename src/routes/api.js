@@ -1,8 +1,31 @@
 const express = require('express');
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const db = require('../db');
 
 const router = express.Router();
+
+// Shared PIN check for pour endpoints. Returns null if OK, or an Express
+// response if the PIN is required/wrong and the caller should bail.
+async function checkPourPin(req, res) {
+  const settings = await db.getSettings(req.tenantSlug);
+  const hash = settings.pour_pin_hash;
+  if (!hash) return null;        // no PIN configured — anyone can pour
+
+  const provided = String(req.get('X-Pour-PIN') || '').trim();
+  if (!provided) {
+    res.set('X-Pour-PIN-Required', '1');
+    res.status(401).json({ error: 'Pour PIN required', pin_required: true });
+    return res;
+  }
+  const ok = await bcrypt.compare(provided, hash);
+  if (!ok) {
+    res.set('X-Pour-PIN-Required', '1');
+    res.status(403).json({ error: 'Incorrect pour PIN', pin_required: true });
+    return res;
+  }
+  return null;
+}
 
 // Hash of everything the display cares about EXCEPT pint counts
 // (pints update in place on the client without a reload).
@@ -25,13 +48,18 @@ router.get('/beers', async (req, res) => {
     db.getOnTapBeers(req.tenantSlug),
     db.getSettings(req.tenantSlug),
   ]);
+  if (settings.pour_pin_hash) {
+    res.set('X-Pour-PIN-Required', '1');
+  }
   res.set('X-Taplist-Version', computeTaplistVersion(beers, settings));
-  res.set('Access-Control-Expose-Headers', 'X-Taplist-Version');
+  res.set('Access-Control-Expose-Headers', 'X-Taplist-Version, X-Pour-PIN-Required');
   res.json(beers);
 });
 
 // ---------- Pour a beer (reduce pints) ----------
 router.post('/beers/:id/pour', async (req, res) => {
+  if (await checkPourPin(req, res)) return;
+
   const beer = await db.getBeerById(req.tenantSlug, req.params.id);
   if (!beer) return res.status(404).json({ error: 'Beer not found' });
 

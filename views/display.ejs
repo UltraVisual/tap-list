@@ -181,13 +181,16 @@
     const BASE = '<%= baseUrl %>';
     const TENANT_PREFIX = '<%= tenantPrefix %>';
     const API_BASE = BASE + TENANT_PREFIX;
+    const TENANT_SLUG = '<%= tenantSlug %>';
     let knownCount = document.querySelectorAll('.tap-card').length;
     let knownVersion = null;
+    let pourPinRequired = false;
 
     async function refreshBeers() {
       try {
         const res = await fetch(API_BASE + '/api/beers', { cache: 'no-store' });
         if (!res.ok) throw new Error('bad status ' + res.status);
+        pourPinRequired = res.headers.get('X-Pour-PIN-Required') === '1';
         const version = res.headers.get('X-Taplist-Version');
         const beers = await res.json();
         // Reload if the display-affecting state (any beer field or settings) changed.
@@ -275,7 +278,55 @@
       }, { once: true });
     });
 
-    // ---- Pour drawer ----
+    // ---- Pour PIN helpers ----
+    const PIN_KEY = 'taplist:pin:' + TENANT_SLUG;
+    function getStoredPin() {
+      try { return localStorage.getItem(PIN_KEY) || ''; } catch { return ''; }
+    }
+    function setStoredPin(pin) {
+      try { localStorage.setItem(PIN_KEY, pin); } catch {}
+    }
+    function clearStoredPin() {
+      try { localStorage.removeItem(PIN_KEY); } catch {}
+    }
+    function promptForPin(message) {
+      // Uses the native prompt — simple, works everywhere, and honours the
+      // numeric keyboard on iOS via inputmode="numeric" we can't set here.
+      // Good enough for an infrequent gate.
+      return (window.prompt(message || 'Enter pour PIN') || '').trim();
+    }
+
+    async function sendPour(id, amount) {
+      let pin = pourPinRequired ? getStoredPin() : '';
+      if (pourPinRequired && !pin) {
+        pin = promptForPin('Pour PIN for this tap list');
+        if (!pin) throw new Error('cancelled');
+        setStoredPin(pin);
+      }
+      const doFetch = (pinValue) => fetch(`${API_BASE}/api/beers/${id}/pour`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(pinValue ? { 'X-Pour-PIN': pinValue } : {}),
+        },
+        body: JSON.stringify({ amount }),
+      });
+
+      let res = await doFetch(pin);
+      if (res.status === 401 || res.status === 403) {
+        clearStoredPin();
+        const retryPin = promptForPin('Pour PIN was wrong — try again');
+        if (!retryPin) throw new Error('cancelled');
+        setStoredPin(retryPin);
+        res = await doFetch(retryPin);
+        if (!res.ok) {
+          clearStoredPin();
+          throw new Error('bad pin');
+        }
+      }
+      if (!res.ok) throw new Error('pour failed');
+      return res.json();
+    }
     const drawer = document.getElementById('pourDrawer');
     const overlay = document.getElementById('pourDrawerOverlay');
     const drawerToggleBtn = document.getElementById('pourDrawerBtn');
@@ -314,21 +365,16 @@
         allBtns.forEach(b => b.disabled = true);
 
         try {
-          const res = await fetch(`${API_BASE}/api/beers/${id}/pour`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ amount }),
-          });
-          if (!res.ok) throw new Error();
-
-          const data = await res.json();
+          const data = await sendPour(id, amount);
           updateBeerPints([data]);
 
           const card = btn.closest('.drawer-card');
           card.classList.add('poured');
           setTimeout(() => card.classList.remove('poured'), 400);
-        } catch {
-          alert('Failed to record pour. Try again.');
+        } catch (e) {
+          if (e && e.message !== 'cancelled') {
+            alert('Failed to record pour. Try again.');
+          }
         } finally {
           allBtns.forEach(b => b.disabled = false);
         }

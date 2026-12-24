@@ -57,6 +57,12 @@
   </main>
 
   <script>
+    const TENANT_SLUG = '<%= tenantSlug %>';
+    const PIN_KEY = 'taplist:pin:' + TENANT_SLUG;
+    function getStoredPin() { try { return localStorage.getItem(PIN_KEY) || ''; } catch { return ''; } }
+    function setStoredPin(p) { try { localStorage.setItem(PIN_KEY, p); } catch {} }
+    function clearStoredPin() { try { localStorage.removeItem(PIN_KEY); } catch {} }
+
     document.querySelectorAll('.pour-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const id = btn.dataset.id;
@@ -65,12 +71,28 @@
         btn.disabled = true;
         btn.textContent = '...';
 
-        try {
-          const res = await fetch(`<%= baseUrl %><%= tenantPrefix %>/api/beers/${id}/pour`, {
+        async function doFetch(pinValue) {
+          return fetch(`<%= baseUrl %><%= tenantPrefix %>/api/beers/${id}/pour`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              ...(pinValue ? { 'X-Pour-PIN': pinValue } : {}),
+            },
             body: JSON.stringify({ amount: parseFloat(amount) }),
           });
+        }
+
+        try {
+          let res = await doFetch(getStoredPin());
+
+          if (res.status === 401 || res.status === 403) {
+            clearStoredPin();
+            const pin = (window.prompt(res.status === 401 ? 'Pour PIN required' : 'Pour PIN was wrong — try again') || '').trim();
+            if (!pin) throw new Error('cancelled');
+            setStoredPin(pin);
+            res = await doFetch(pin);
+            if (!res.ok) { clearStoredPin(); throw new Error('bad pin'); }
+          }
 
           if (!res.ok) throw new Error('Pour failed');
 
@@ -86,7 +108,9 @@
           card.classList.add('poured');
           setTimeout(() => card.classList.remove('poured'), 400);
         } catch (err) {
-          alert('Failed to record pour. Try again.');
+          if (err && err.message !== 'cancelled') {
+            alert('Failed to record pour. Try again.');
+          }
         } finally {
           // Restore button text
           const labels = { '0.5': 'Half (0.5)', '1': 'Pint (1)', '0.33': 'Third (0.33)' };
