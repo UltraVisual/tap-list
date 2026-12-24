@@ -3,28 +3,142 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Drunken Taps</title>
+  <meta name="description" content="A simple, self-hosted tap list display for taprooms, pubs and home bars. Hook a screen up behind the bar, show what's pouring.">
+  <title>Drunken Taps — tap list displays for taprooms and pubs</title>
   <link rel="stylesheet" href="/public/css/landing.css">
 </head>
 <body>
-  <main class="landing">
-    <div class="landing-hero">
-      <h1>Drunken Taps</h1>
-      <p class="landing-tagline">A simple tap list display for taprooms, pubs and home bars.</p>
-    </div>
+  <header class="site-header">
+    <a href="/" class="site-brand">Drunken Taps</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#signin">Sign in</a>
+    </nav>
+  </header>
 
-    <div class="landing-card">
-      <h2>Admin sign-in</h2>
-      <% if (error) { %><div class="landing-error"><%= error %></div><% } %>
-      <form method="POST" action="/sign-in" autocomplete="on">
-        <label for="email">Email</label>
-        <input type="email" id="email" name="email" value="<%= emailValue %>" required autofocus autocomplete="email">
-        <button type="submit" class="btn-primary">Continue</button>
-      </form>
-      <p class="landing-foot">
-        If you've been invited, use the link in your email to set up your account.
-      </p>
-    </div>
+  <main>
+
+    <section class="hero">
+      <div class="hero-text">
+        <h1>Beautiful tap lists for taprooms, pubs<br>and home bars.</h1>
+        <p class="hero-sub">
+          Hook a screen up behind the bar. Show what's pouring, label art and all.
+          Staff tap a button to decrement the pint count as kegs empty.
+          Nothing to install — just a URL.
+        </p>
+        <div class="hero-cta">
+          <a href="mailto:shane@drunken-taps.com?subject=Drunken%20Taps%20signup" class="btn btn-primary">Request access</a>
+          <a href="#features" class="btn btn-ghost">See how it works</a>
+        </div>
+      </div>
+
+      <!-- Mini mockup of the actual display, pure CSS. No external image needed. -->
+      <div class="hero-mockup" aria-hidden="true">
+        <div class="mockup-frame">
+          <div class="mockup-header">THE DRUNKEN OAK</div>
+          <div class="mockup-grid">
+            <div class="mockup-tile">
+              <div class="mockup-img" style="--c1:#1d7a3b;--c2:#0a3a1a">
+                <span class="mockup-label">CHUG</span>
+              </div>
+              <div class="mockup-meta"><span>4.3%</span><em>16 pints</em></div>
+            </div>
+            <div class="mockup-tile">
+              <div class="mockup-img" style="--c1:#9c1f3e;--c2:#4a0f1f">
+                <span class="mockup-label">SOUR PUSS</span>
+                <span class="mockup-ribbon">COMING SOON</span>
+              </div>
+              <div class="mockup-meta"><span>5.6%</span><em>Fermenting</em></div>
+            </div>
+            <div class="mockup-tile">
+              <div class="mockup-img" style="--c1:#c7a62a;--c2:#5c4b10">
+                <span class="mockup-label">EMERALD GOLD</span>
+              </div>
+              <div class="mockup-meta"><span>5.6%</span><em>15 pints</em></div>
+            </div>
+            <div class="mockup-tile">
+              <div class="mockup-img" style="--c1:#1f6fa8;--c2:#0d3350">
+                <span class="mockup-label">SWIG</span>
+              </div>
+              <div class="mockup-meta"><span>5.0%</span><em>4 pints</em></div>
+            </div>
+            <div class="mockup-tile">
+              <div class="mockup-img" style="--c1:#d57c1a;--c2:#683a06">
+                <span class="mockup-label">BELCHER</span>
+              </div>
+              <div class="mockup-meta"><span>5.1%</span><em>29 pints</em></div>
+            </div>
+            <div class="mockup-tile">
+              <div class="mockup-img" style="--c1:#b4341f;--c2:#4a1308">
+                <span class="mockup-label">SUP</span>
+              </div>
+              <div class="mockup-meta"><span>4.6%</span><em>38 pints</em></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="features">
+      <div class="features-grid">
+        <div class="feature">
+          <div class="feature-icon">📺</div>
+          <h3>Built for a big screen</h3>
+          <p>Designed for a TV or tablet behind the bar. Readable from across the room, five themes to match your venue.</p>
+        </div>
+        <div class="feature">
+          <div class="feature-icon">🍺</div>
+          <h3>Live pour tracking</h3>
+          <p>Staff tap a button to pour a half, third, or full pint. The display updates in seconds — no reloading, no faff.</p>
+        </div>
+        <div class="feature">
+          <div class="feature-icon">📡</div>
+          <h3>Survives flaky wifi</h3>
+          <p>The display caches itself so a dropped connection doesn't blank the screen. Comes right back when the signal returns.</p>
+        </div>
+        <div class="feature">
+          <div class="feature-icon">🧪</div>
+          <h3>Coming-soon ribbon</h3>
+          <p>Teaser upcoming brews with a "Fermenting" badge. Drafts stay hidden until you promote them to a tap.</p>
+        </div>
+        <div class="feature">
+          <div class="feature-icon">🔒</div>
+          <h3>Per-venue pour PIN</h3>
+          <p>Optional 4-digit PIN so only your staff can touch the pour tracker — handy when the display URL is shared with punters.</p>
+        </div>
+        <div class="feature">
+          <div class="feature-icon">💸</div>
+          <h3>Free for friends</h3>
+          <p>Hosted for free for small breweries and pubs we know. Email below to get an invite set up.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <h2>Want a tap list for your place?</h2>
+      <p>Drop a line, I'll set you up with an admin account in a few minutes.</p>
+      <a href="mailto:shane@drunken-taps.com?subject=Drunken%20Taps%20signup" class="btn btn-primary">shane@drunken-taps.com</a>
+    </section>
+
+    <section id="signin" class="signin">
+      <div class="signin-card">
+        <h2>Admin sign in</h2>
+        <% if (error) { %><div class="landing-error"><%= error %></div><% } %>
+        <form method="POST" action="/sign-in" autocomplete="on">
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email" value="<%= emailValue %>" required autocomplete="email">
+          <button type="submit" class="btn btn-primary">Continue</button>
+        </form>
+        <p class="signin-foot">
+          If you've been invited, use the link in your email to set up your account.
+        </p>
+      </div>
+    </section>
+
   </main>
+
+  <footer class="site-footer">
+    <p>Drunken Taps · hosted in London · <a href="mailto:shane@drunken-taps.com">shane@drunken-taps.com</a></p>
+  </footer>
 </body>
 </html>
