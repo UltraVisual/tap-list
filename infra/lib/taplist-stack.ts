@@ -95,14 +95,18 @@ export class TaplistStack extends cdk.Stack {
               execSync(`cp -r ${appRoot}/public ${outputDir}/public`);
               execSync(`cp ${appRoot}/package.json ${outputDir}/package.json`);
               execSync(`cp ${appRoot}/package-lock.json ${outputDir}/package-lock.json`);
-              execSync('npm ci --omit=dev', { cwd: outputDir });
+              // --cpu=x64 --os=linux forces npm to pick the right native
+              // binary for sharp (and any other optionalDependencies) when
+              // the build host isn't Linux x64 itself (local dev on Mac,
+              // ARM CodeBuild, etc). Lambda runs x86_64 Amazon Linux 2.
+              execSync('npm ci --omit=dev --cpu=x64 --os=linux', { cwd: outputDir });
               return true;
             },
           },
         },
       }),
-      memorySize: 256,
-      timeout: cdk.Duration.seconds(15),
+      memorySize: 1024,
+      timeout: cdk.Duration.seconds(30),
       environment: {
         BEERS_TABLE: beersTable.tableName,
         SETTINGS_TABLE: settingsTable.tableName,

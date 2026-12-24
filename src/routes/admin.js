@@ -1,5 +1,6 @@
 const express = require('express');
 const multer = require('multer');
+const bcrypt = require('bcryptjs');
 const db = require('../db');
 const { uploadFile } = require('../s3');
 
@@ -137,7 +138,7 @@ router.get('/settings', (req, res) => {
 const VALID_THEMES = ['dark', 'light', 'chalkboard', 'copper', 'neon'];
 
 router.post('/settings', upload.single('logo'), async (req, res) => {
-  const { taproom_name, theme } = req.body;
+  const { taproom_name, theme, pour_pin, clear_pour_pin } = req.body;
 
   if (taproom_name !== undefined) {
     await db.putSetting(req.tenantSlug, 'taproom_name', taproom_name);
@@ -150,6 +151,19 @@ router.post('/settings', upload.single('logo'), async (req, res) => {
   if (req.file) {
     const logoPath = await uploadFile(req.tenantSlug, req.file.buffer, req.file.originalname, 'logo');
     await db.putSetting(req.tenantSlug, 'logo_path', logoPath);
+  }
+
+  // Pour PIN: either clearing, or setting a new 4–8 digit numeric PIN.
+  if (clear_pour_pin === 'on' || clear_pour_pin === '1') {
+    await db.putSetting(req.tenantSlug, 'pour_pin_hash', '');
+  } else if (pour_pin && String(pour_pin).trim()) {
+    const raw = String(pour_pin).trim();
+    if (!/^\d{4,8}$/.test(raw)) {
+      // Keep it simple: ignore invalid PINs rather than erroring.
+      return res.redirect(req.tenantPrefix + '/admin/settings?pin_error=1');
+    }
+    const hash = await bcrypt.hash(raw, 10);
+    await db.putSetting(req.tenantSlug, 'pour_pin_hash', hash);
   }
 
   res.redirect(req.tenantPrefix + '/admin/settings');
