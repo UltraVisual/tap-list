@@ -6,73 +6,311 @@
 
 :root {
   --bg: #111;
+  --bg-elev: #181818;
   --card-bg: #1a1a1a;
   --card-border: #2a2a2a;
   --text: #f0f0f0;
   --text-muted: #999;
   --accent: #f5a623;
+  --accent-dim: rgba(245, 166, 35, 0.18);
   --danger: #e04b4b;
 }
 
 html, body {
-  min-height: 100vh;
-  background:
-    radial-gradient(circle at 20% 0%, rgba(245, 166, 35, 0.12) 0%, transparent 45%),
-    radial-gradient(circle at 80% 100%, rgba(245, 166, 35, 0.08) 0%, transparent 45%),
-    var(--bg);
+  background: var(--bg);
   color: var(--text);
   font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Oxygen, Ubuntu, sans-serif;
+  line-height: 1.5;
+  min-height: 100vh;
+  scroll-behavior: smooth;
 }
 
 body {
+  background:
+    radial-gradient(circle at 15% -10%, rgba(245, 166, 35, 0.14) 0%, transparent 45%),
+    radial-gradient(circle at 85% 110%, rgba(245, 166, 35, 0.1) 0%, transparent 50%),
+    var(--bg);
+}
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ---------- Header ---------- */
+.site-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.5rem;
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.site-brand {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  text-decoration: none;
+}
+
+.site-header nav {
+  display: flex;
+  gap: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.site-header nav a {
+  color: var(--text-muted);
+}
+
+.site-header nav a:hover {
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* ---------- Hero ---------- */
+.hero {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 3rem 1.5rem 4rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3rem;
+  align-items: center;
+}
+
+.hero-text h1 {
+  font-size: 2.6rem;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-bottom: 1.1rem;
+}
+
+.hero-text h1 br { display: none; }
+
+.hero-sub {
+  color: var(--text-muted);
+  font-size: 1.05rem;
+  line-height: 1.6;
+  margin-bottom: 2rem;
+  max-width: 540px;
+}
+
+.hero-cta {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.75rem 1.4rem;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 0.95rem;
+  text-decoration: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.btn:hover { text-decoration: none; }
+
+.btn-primary {
+  background: var(--accent);
+  color: #111;
+}
+.btn-primary:hover { background: #e09520; }
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--card-border);
+}
+.btn-ghost:hover { border-color: rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.04); }
+
+/* ---------- Hero mockup (CSS-only) ---------- */
+.hero-mockup {
+  perspective: 1400px;
+}
+
+.mockup-frame {
+  background: #0d0d0d;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  padding: 0.75rem;
+  box-shadow:
+    0 20px 60px rgba(0, 0, 0, 0.55),
+    0 0 0 10px #000,
+    0 0 0 11px #222;
+  transform: rotateY(-8deg) rotateX(4deg);
+  transform-origin: center;
+}
+
+.mockup-header {
+  text-align: center;
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 0.85rem;
+  letter-spacing: 0.12em;
+  padding: 0.5rem 0 0.75rem;
+  border-bottom: 2px solid var(--accent);
+  margin-bottom: 0.75rem;
+}
+
+.mockup-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.mockup-tile {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+
+.mockup-img {
+  aspect-ratio: 3 / 2;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 2rem 1rem;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  position: relative;
+  overflow: hidden;
 }
 
-.landing {
-  width: 100%;
-  max-width: 440px;
+.mockup-label {
+  color: #fff;
+  font-weight: 900;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  text-align: center;
+  padding: 0 0.4rem;
+}
+
+.mockup-ribbon {
+  position: absolute;
+  top: 10px;
+  right: -22px;
+  background: var(--accent);
+  color: #111;
+  font-size: 0.5rem;
+  font-weight: 800;
+  padding: 0.15rem 1.6rem;
+  transform: rotate(45deg);
+  letter-spacing: 0.05em;
+}
+
+.mockup-meta {
   display: flex;
-  flex-direction: column;
-  gap: 2rem;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.3rem 0.5rem 0.4rem;
+  font-size: 0.7rem;
 }
 
-.landing-hero {
+.mockup-meta span {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.mockup-meta em {
+  color: var(--text-muted);
+  font-style: normal;
+}
+
+/* ---------- Features ---------- */
+.features {
+  background: var(--bg-elev);
+  border-top: 1px solid var(--card-border);
+  border-bottom: 1px solid var(--card-border);
+  padding: 4rem 1.5rem;
+}
+
+.features-grid {
+  max-width: 1100px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+}
+
+.feature {
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  padding: 1.5rem;
+}
+
+.feature-icon {
+  font-size: 1.8rem;
+  margin-bottom: 0.75rem;
+}
+
+.feature h3 {
+  font-size: 1.05rem;
+  margin-bottom: 0.4rem;
+  letter-spacing: 0.01em;
+}
+
+.feature p {
+  color: var(--text-muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+/* ---------- CTA ---------- */
+.cta {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 4rem 1.5rem;
   text-align: center;
 }
 
-.landing-hero h1 {
-  font-size: 2.8rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  color: var(--accent);
-  text-transform: uppercase;
-  text-shadow: 0 2px 20px rgba(245, 166, 35, 0.3);
+.cta h2 {
+  font-size: 1.8rem;
+  margin-bottom: 0.5rem;
 }
 
-.landing-tagline {
+.cta p {
   color: var(--text-muted);
   font-size: 1rem;
-  margin-top: 0.5rem;
+  margin-bottom: 1.5rem;
 }
 
-.landing-card {
+/* ---------- Sign-in ---------- */
+.signin {
+  padding: 2rem 1.5rem 4rem;
+  background: var(--bg-elev);
+  border-top: 1px solid var(--card-border);
+}
+
+.signin-card {
+  max-width: 420px;
+  margin: 0 auto;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
-  border-radius: 14px;
+  border-radius: 12px;
   padding: 1.75rem;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
 }
 
-.landing-card h2 {
-  font-size: 1.1rem;
+.signin-card h2 {
+  font-size: 1rem;
   font-weight: 700;
   margin-bottom: 1rem;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--text);
+  color: var(--text-muted);
 }
 
 .landing-error {
@@ -80,18 +318,18 @@ body {
   border: 1px solid rgba(224, 75, 75, 0.3);
   color: #ff8a8a;
   padding: 0.65rem 0.85rem;
-  border-radius: 8px;
+  border-radius: 7px;
   margin-bottom: 1rem;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
-.landing-card form {
+.signin-card form {
   display: flex;
   flex-direction: column;
 }
 
-label {
-  font-size: 0.78rem;
+.signin-card label {
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-muted);
@@ -99,44 +337,57 @@ label {
   font-weight: 600;
 }
 
-input[type="email"] {
+.signin-card input[type="email"] {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--card-border);
-  border-radius: 8px;
-  padding: 0.75rem 0.9rem;
+  border-radius: 7px;
+  padding: 0.65rem 0.85rem;
   color: var(--text);
-  font-size: 1rem;
-  width: 100%;
+  font-size: 0.95rem;
   font-family: inherit;
+  margin-bottom: 1rem;
 }
 
-input[type="email"]:focus {
+.signin-card input[type="email"]:focus {
   outline: none;
   border-color: var(--accent);
-  background: rgba(255, 255, 255, 0.07);
 }
 
-.btn-primary {
-  margin-top: 1.25rem;
-  padding: 0.75rem 1rem;
-  border: none;
-  border-radius: 8px;
-  background: var(--accent);
-  color: #111;
-  font-weight: 700;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.btn-primary:hover {
-  background: #e09520;
-}
-
-.landing-foot {
-  margin-top: 1.25rem;
+.signin-foot {
+  margin-top: 1rem;
   color: var(--text-muted);
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   text-align: center;
   line-height: 1.5;
+}
+
+/* ---------- Footer ---------- */
+.site-footer {
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding: 2rem 1.5rem 3rem;
+    gap: 2.5rem;
+  }
+  .hero-text h1 { font-size: 2rem; }
+  .hero-text h1 br { display: none; }
+  .hero-mockup { max-width: 480px; margin: 0 auto; }
+  .mockup-frame { transform: none; }
+  .features-grid { grid-template-columns: 1fr; }
+  .cta h2 { font-size: 1.4rem; }
+}
+
+@media (max-width: 480px) {
+  .site-header nav { gap: 1rem; }
+  .hero-cta .btn { width: 100%; justify-content: center; }
+  .mockup-label { font-size: 0.75rem; }
+  .mockup-ribbon { font-size: 0.42rem; right: -24px; }
+  .mockup-meta { font-size: 0.65rem; }
 }
