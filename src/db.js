@@ -12,6 +12,7 @@ const {
   UpdateCommand,
   ScanCommand,
   BatchWriteCommand,
+  DeleteCommand,
 } = require('@aws-sdk/lib-dynamodb');
 
 const client = new DynamoDBClient({
@@ -226,6 +227,99 @@ async function getRecentLogs(tenantSlug, limit = 200) {
   return items.slice(0, limit);
 }
 
+// ---------- Tenant usage stats (super-admin dashboard) ----------
+
+async function getTenantStats(tenantSlug) {
+  const prefix = `${tenantSlug}#`;
+  const [beersRes, settingsRes] = await Promise.all([
+    docClient.send(new ScanCommand({
+      TableName: BEERS_TABLE,
+      FilterExpression: 'begins_with(id, :p)',
+      ExpressionAttributeValues: { ':p': prefix },
+    })),
+    docClient.send(new ScanCommand({
+      TableName: SETTINGS_TABLE,
+      FilterExpression: 'begins_with(#k, :p)',
+      ExpressionAttributeNames: { '#k': 'key' },
+      ExpressionAttributeValues: { ':p': prefix },
+    })),
+  ]);
+
+  const beers = beersRes.Items || [];
+  const active = beers.filter(b => b.is_active === 1);
+  const onTap = active.filter(b => !b.is_draft);
+  const drafts = active.filter(b => b.is_draft);
+  const comingSoon = active.filter(b => b.is_coming_soon);
+  const lastUpdated = beers.reduce((max, b) => {
+    const t = b.updated_at || b.created_at;
+    return t && (!max || t > max) ? t : max;
+  }, null);
+
+  const settingsMap = {};
+  for (const s of settingsRes.Items || []) {
+    settingsMap[stripTenantPrefix(s.key, tenantSlug)] = s.value;
+  }
+
+  return {
+    beers_total: active.length,
+    beers_on_tap: onTap.length,
+    beers_draft: drafts.length,
+    beers_coming_soon: comingSoon.length,
+    last_beer_update: lastUpdated,
+    has_logo: !!settingsMap.logo_path,
+    theme: settingsMap.theme || 'dark',
+    pour_pin_set: !!settingsMap.pour_pin_hash,
+  };
+}
+
+// ---------- Tenant data purge (for delete-all flow) ----------
+
+async function deleteByPrefix(table, keyAttr) {
+  return async function (tenantSlug) {
+    const prefix = `${tenantSlug}#`;
+    let scanned = 0;
+    let deleted = 0;
+    let cursor;
+    do {
+      const res = await docClient.send(new ScanCommand({
+        TableName: table,
+        FilterExpression: `begins_with(#k, :p)`,
+        ExpressionAttributeNames: { '#k': keyAttr },
+        ExpressionAttributeValues: { ':p': prefix },
+        ExclusiveStartKey: cursor,
+      }));
+      const items = res.Items || [];
+      scanned += items.length;
+      for (let i = 0; i < items.length; i += 25) {
+        const chunk = items.slice(i, i + 25);
+        await docClient.send(new BatchWriteCommand({
+          RequestItems: {
+            [table]: chunk.map(item => ({
+              DeleteRequest: { Key: { [keyAttr]: item[keyAttr] } },
+            })),
+          },
+        }));
+        deleted += chunk.length;
+      }
+      cursor = res.LastEvaluatedKey;
+    } while (cursor);
+    return { scanned, deleted };
+  };
+}
+
+const purgeTenantBeers    = deleteByPrefix(BEERS_TABLE, 'id');
+const purgeTenantSettings = deleteByPrefix(SETTINGS_TABLE, 'key');
+const purgeTenantLogs     = deleteByPrefix(LOGS_TABLE, 'id');
+
+async function purgeTenantData(tenantSlug) {
+  const [beers, settings, logs] = await Promise.all([
+    purgeTenantBeers(tenantSlug),
+    purgeTenantSettings(tenantSlug),
+    purgeTenantLogs(tenantSlug),
+  ]);
+  return { beers, settings, logs };
+}
+
 module.exports = {
   getSettings,
   putSetting,
@@ -237,6 +331,8 @@ module.exports = {
   updateBeer,
   writeLogs,
   getRecentLogs,
+  getTenantStats,
+  purgeTenantData,
   // helpers
   composeId,
   stripTenantPrefix,
