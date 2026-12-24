@@ -7,7 +7,17 @@ const router = express.Router();
 
 // Shared PIN check for pour endpoints. Returns null if OK, or an Express
 // response if the PIN is required/wrong and the caller should bail.
+//
+// Skipped when the request comes from the tap-list display drawer (the
+// physical kiosk behind the bar is already a trusted environment — no point
+// nagging staff for a PIN there). The display drawer identifies itself with
+// X-Taplist-Source: display. The standalone /pour page (which may be opened
+// on a shared phone) always goes through the PIN check.
 async function checkPourPin(req, res) {
+  if (String(req.get('X-Taplist-Source') || '').toLowerCase() === 'display') {
+    return null;
+  }
+
   const settings = await db.getSettings(req.tenantSlug);
   const hash = settings.pour_pin_hash;
   if (!hash) return null;        // no PIN configured — anyone can pour
